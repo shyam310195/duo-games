@@ -2,8 +2,8 @@
 // Each hand players bid how many tricks they'll take; teams score for making
 // their combined bid. First team to TARGET wins.
 import {
-  makeDeck, shuffle, followable, trickWinner, cardName,
-  el, seatsEl, trickEl, handEl, scoreTable,
+  makeDeck, shuffle, followable, trickWinner, cardName, sortHand, cardEl,
+  el, trickEl, scoreTable,
   resetMemory, remember, unseen, isBoss, pickRandom,
 } from './cards.js';
 
@@ -333,64 +333,137 @@ export default {
 
   render(root, v, ctx) {
     const { me, names, send, canAct } = ctx;
-    const wrap = el('div', 'tt');
     const us = team(me);
-    const teamLabel = (t) => (t === us ? 'Your team' : 'Them');
-    const scoreLine = el('div', 'tt-teams');
-    for (const t of [us, 1 - us]) {
-      const b = el('div', `tt-team ${t === us ? 'us' : ''}`);
-      b.append(el('b', null, `${teamLabel(t)}: ${v.scores[t]}`),
-        el('small', null, `${names[t]} & ${names[t + 2]} · ${v.bags[t]} bag${v.bags[t] === 1 ? '' : 's'}`));
-      scoreLine.append(b);
-    }
-    wrap.append(scoreLine, el('div', 'tt-target', `First to ${TARGET} · Hand ${v.handNo}`));
-
-    const info = (s) => {
-      const bid = v.bids[s] === null ? (v.phase === 'bid' ? 'bidding…' : '') : v.bids[s] === 0 ? 'Nil' : `bid ${v.bids[s]}`;
-      return (team(s) === us ? '🤝 ' : '') + `${bid}${v.phase === 'bid' ? '' : ` · won ${v.tricks[s]}`}`;
+    const partner = others(me);
+    const left = (me + 1) % 4, right = (me + 3) % 4;
+    const bidText = (b) => (b === null ? '–' : b === 0 ? 'Nil' : String(b));
+    const teamBid = (t) => {
+      const a = v.bids[t], b = v.bids[t + 2];
+      return a === null && b === null ? '–' : String((a || 0) + (b || 0));
     };
+    const teamWon = (t) => v.tricks[t] + v.tricks[t + 2];
+    const wrap = el('div', 'spx');
 
-    const table = el('div', 'tt-table');
-    table.append(seatsEl(v, ctx, info));
-    if (v.trick.length) table.append(trickEl(v.trick, v, ctx));
-    else if (v.lastTrick) table.append(trickEl(v.lastTrick.cards, v, ctx, `${names[v.lastTrick.winner]} won the trick`, v.lastTrick.winner));
-    else table.append(trickEl([], v, ctx, v.phase === 'bid' ? 'Bidding' : ''));
+    // Score header: our score, the goal, their score.
+    const head = el('div', 'spx-head');
+    const score = (t, cls, label) => {
+      const b = el('div', `spx-score ${cls}`);
+      b.append(el('b', null, String(v.scores[t])), el('small', null, `${label} · ${v.bags[t]} bag${v.bags[t] === 1 ? '' : 's'}`));
+      return b;
+    };
+    const goal = el('div', 'spx-goal');
+    goal.append(el('small', null, 'GOAL'), el('b', null, String(TARGET)));
+    head.append(score(us, 'us', 'Us'), goal, score(1 - us, 'them', 'Them'));
+    wrap.append(head);
+
+    // Bid badges.
+    const badges = el('div', 'spx-badges');
+    const badge = (cls, title, value, sub) => {
+      const b = el('div', `spx-badge ${cls}`);
+      b.append(el('span', 'spx-badge-t', title), el('b', null, value));
+      if (sub) b.append(el('small', null, sub));
+      return b;
+    };
+    const playing = v.phase !== 'bid';
+    badges.append(
+      badge('us', 'Our bid', teamBid(us), playing ? `won ${teamWon(us)}` : ''),
+      badge('them', 'Their bid', teamBid(1 - us), playing ? `won ${teamWon(1 - us)}` : ''),
+    );
+
+    // The table: partner on top, opponents on the sides, you at the bottom.
+    const table = el('div', 'spx-table');
+    table.append(badges);
+    const tag = (seat, where) => {
+      const t = el('div', `spx-seat ${where} ${team(seat) === us ? 'us' : 'them'} ${v.turn === seat && v.winner === null ? 'active' : ''}`);
+      t.dataset.o = `seat-${seat}`;
+      const bid = el('div', 'spx-seat-bid');
+      bid.append(el('small', null, where === 'top' ? 'Partner bid' : 'Bid'), el('b', null, v.bids[seat] === null && v.phase === 'bid' ? '…' : bidText(v.bids[seat])));
+      if (playing) bid.append(el('small', 'won', `won ${v.tricks[seat]}`));
+      t.append(bid, el('div', 'spx-name', names[seat]));
+      return t;
+    };
+    table.append(tag(partner, 'top'), tag(left, 'left'), tag(right, 'right'));
+
+    const center = el('div', 'spx-center');
+    if (v.phase === 'bid' && canAct) {
+      center.append(bidPanel(v, send));
+    } else if (v.phase === 'handover' || (v.winner !== null && v.lastHand)) {
+      const panel = el('div', 'spx-panel');
+      panel.append(el('h4', null, v.winner !== null ? 'Final hand' : `Hand ${v.handNo} done`));
+      const rows = v.lastHand.map((l) => [l.team === us ? 'Us' : 'Them', l.bid, l.took, (l.pts > 0 ? '+' : '') + l.pts + (l.penalty ? ' ⚠︎' : ''), v.scores[l.team]]);
+      panel.append(scoreTable(rows, ['', 'Bid', 'Took', 'Pts', 'Total']));
+      if (v.lastHand.some((l) => l.penalty)) panel.append(el('small', 'spx-note', '⚠︎ 10 bags: −100'));
+      if (v.phase === 'handover') {
+        const b = el('button', 'spx-go', 'Next hand');
+        b.addEventListener('click', () => send({ type: 'next' }));
+        panel.append(b);
+      }
+      center.append(panel);
+    } else if (v.trick.length) {
+      center.append(trickEl(v.trick, v, ctx));
+    } else if (v.lastTrick) {
+      center.append(trickEl(v.lastTrick.cards, v, ctx, `${names[v.lastTrick.winner]} won the trick`, v.lastTrick.winner));
+    } else {
+      const wait = el('div', 'spx-wait');
+      wait.append(el('b', null, `Hand ${v.handNo}`), el('span', null, v.phase === 'bid' ? `${names[v.turn]} is bidding…` : ''));
+      center.append(wait);
+    }
+    table.append(center);
     wrap.append(table);
 
-    const mine = el('div', 'tt-me');
-    mine.append(el('span', null, v.bids[me] === null ? '' : `Your bid: ${v.bids[me] === 0 ? 'Nil' : v.bids[me]} · won ${v.tricks[me]}`));
-    if (!v.broken && v.phase === 'play') mine.append(el('span', 'muted', ' · spades not broken yet'));
-    wrap.append(mine);
+    // You.
+    const you = el('div', `spx-you ${v.turn === me && v.winner === null ? 'active' : ''}`);
+    you.append(el('span', 'spx-name', 'You'));
+    if (v.bids[me] !== null) you.append(el('span', 'spx-you-bid', `bid ${bidText(v.bids[me])} · won ${v.tricks[me]}`));
+    if (!v.broken && v.phase === 'play') you.append(el('span', 'spx-you-bid dim', '♠ not broken'));
+    wrap.append(you);
 
-    if (v.phase === 'handover' || (v.winner !== null && v.lastHand)) {
-      const rows = v.lastHand.map((l) => [teamLabel(l.team), l.bid, l.took, (l.pts > 0 ? '+' : '') + l.pts + (l.penalty ? ' (bag penalty)' : ''), v.scores[l.team]]);
-      wrap.append(scoreTable(rows, ['', 'Bid', 'Took', 'Points', 'Total']));
-      if (v.phase === 'handover') {
-        const b = el('button', 'btn primary', 'Next hand');
-        b.addEventListener('click', () => send({ type: 'next' }));
-        wrap.append(b);
-      }
+    // Your hand: big cards overlapping across the full width.
+    const hand = el('div', 'spx-hand');
+    const sorted = sortHand(v.hand);
+    hand.style.setProperty('--n', Math.max(sorted.length, 1));
+    const playable = canAct && v.phase === 'play' ? v.legal : [];
+    for (const c of sorted) {
+      const b = cardEl(c, 'button');
+      b.classList.add('big');
+      b.dataset.from = 'deck';
+      b.setAttribute('data-enter', '');
+      const ok = playable.includes(c.id);
+      b.disabled = !ok;
+      if (ok) b.classList.add('ok');
+      else if (playable.length) b.classList.add('dim');
+      b.addEventListener('click', () => send({ type: 'play', id: c.id }));
+      hand.append(b);
     }
-
-    if (v.phase === 'bid' && canAct) {
-      const box = el('div', 'bidbox');
-      box.append(el('p', 'muted small', 'Count your likely winners: aces, kings, and high or many spades. Nil (0) scores ±100.'));
-      const grid = el('div', 'bidgrid');
-      for (let n = 0; n <= 13; n++) {
-        const b = el('button', 'btn small', n === 0 ? 'Nil' : String(n));
-        b.addEventListener('click', () => send({ type: 'bid', n }));
-        grid.append(b);
-      }
-      box.append(grid);
-      wrap.append(box);
-    }
-
-    wrap.append(handEl(v.hand, {
-      playable: canAct && v.phase === 'play' ? v.legal : [],
-      onTap: (c) => send({ type: 'play', id: c.id }),
-    }));
+    wrap.append(hand);
     root.append(wrap);
   },
 };
+
+// The bid picker: choose a number, then confirm.
+let bidPick = { key: '', n: null };
+function bidPanel(v, send) {
+  const key = `${v.handNo}:${v.hand.map((c) => c.id).join()}`;
+  if (bidPick.key !== key) bidPick = { key, n: null };
+  const panel = el('div', 'spx-panel bid');
+  panel.append(el('h4', null, `Hand ${v.handNo}`), el('div', 'spx-rule'), el('p', 'spx-ask', 'Select your bid'), el('small', 'spx-note', 'Count aces, kings and spades · nil = no tricks (±100)'));
+  const grid = el('div', 'spx-bidgrid');
+  const go = el('button', 'spx-go', 'Place bid');
+  const draw = () => {
+    grid.querySelectorAll('button').forEach((b) => b.classList.toggle('on', Number(b.dataset.n) === bidPick.n));
+    go.disabled = bidPick.n === null;
+    go.textContent = bidPick.n === null ? 'Place bid' : `Place bid: ${bidPick.n === 0 ? 'Nil' : bidPick.n}`;
+  };
+  for (let n = 0; n <= 13; n++) {
+    const b = el('button', 'spx-bid', n === 0 ? 'nil' : String(n));
+    b.dataset.n = n;
+    b.addEventListener('click', () => { bidPick.n = n; draw(); });
+    grid.append(b);
+  }
+  go.addEventListener('click', () => { if (bidPick.n !== null) send({ type: 'bid', n: bidPick.n }); });
+  panel.append(grid, go);
+  draw();
+  return panel;
+}
 
 export { botBid, botPlay, hardBid, hardPlay, cardName };
