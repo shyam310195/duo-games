@@ -618,7 +618,7 @@ function GameScreen() {
   if (swept && swept.dataset.sig !== S.sweptSig) {
     S.sweptSig = swept.dataset.sig;
     const w = Number(swept.dataset.winner);
-    sweep([...swept.querySelectorAll('.pc')], $app.querySelector(w === me ? '.pc-hand' : `[data-o="seat-${w}"]`));
+    sweep([...swept.querySelectorAll('.pc')], $app.querySelector(w === me ? '.pc-hand, .spx-hand' : `[data-o="seat-${w}"]`));
   }
 
   // Sounds and celebrations, once per change.

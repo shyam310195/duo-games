@@ -35,7 +35,7 @@ async function pair(host, guest) {
 async function step(p) {
   const click = async (sel) => { const l = p.locator(sel); if (await l.count()) { await l.first().click({ timeout: 2000 }).catch(() => {}); return true; } return false; };
   if (await p.locator('.curtain').count()) return click('.curtain .btn.primary');
-  if (await click('.bidgrid .btn:has-text("3")')) return true;
+  if (await p.locator('.spx-bid').count()) { await click('.spx-bid:text-is("3")'); return click('.spx-go'); }
   if (await click('button:has-text("Next hand")')) return true;
   // Hearts pass: select 3 then pass
   const passBtn = p.locator('button:has-text("Pass ")');
@@ -50,6 +50,8 @@ async function step(p) {
     if (!(await p.locator('.pc-hand .pc.sel').count())) return click('.pc-hand .pc');
     return click('.rm-bar .btn:has-text("Discard"):not([disabled])');
   }
+  const spx = p.locator('.spx-hand .pc.ok');
+  if (await spx.count()) { await spx.first().click({ position: { x: 10, y: 60 }, timeout: 2000 }).catch(() => {}); return true; }
   return click('.pc-hand .pc.ok');
 }
 
@@ -75,7 +77,7 @@ async function playOut(pages, label, limit = 4000) {
   await guest.click('.level:has-text("Hard")');
   await guest.click('text=Spades');
   await guest.click('text=Partners');
-  await host.waitForSelector('.tt'); await guest.waitForSelector('.tt');
+  await host.waitForSelector('.spx'); await guest.waitForSelector('.spx');
   await host.waitForSelector('.round:has-text("Hard")');
   console.log('level Hard shown on both phones ✓');
   await host.waitForTimeout(300);
