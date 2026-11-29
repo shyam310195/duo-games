@@ -1,0 +1,250 @@
+// Hearts: four players, every player for themselves. Avoid taking hearts
+// (1 point each) and the Queen of spades (13). Take them all to "shoot the
+// moon" and everyone else gets 26. When someone reaches TARGET, lowest wins.
+import {
+  makeDeck, shuffle, followable, trickWinner,
+  el, seatsEl, trickEl, handEl, scoreTable,
+} from './cards.js';
+
+const TARGET = 50;
+const PASS_DIR = [1, 3, 2, 0]; // left, right, across, keep
+const PASS_TEXT = ['to the left', 'to the right', 'across', ''];
+const points = (c) => (c.s === 'H' ? 1 : c.id === 'S12' ? 13 : 0);
+
+function deal(s, rng) {
+  const deck = shuffle(makeDeck(), rng);
+  s.hands = [0, 1, 2, 3].map((i) => deck.slice(i * 13, i * 13 + 13));
+  s.taken = [0, 0, 0, 0];
+  s.trick = [];
+  s.lastTrick = null;
+  s.broken = false;
+  s.first = true;
+  s.passes = [null, null, null, null];
+  s.received = null;
+  s.passDir = PASS_DIR[s.passIdx++ % 4];
+  s.handNo++;
+  if (s.passDir) { s.phase = 'pass'; s.turn = 0; }
+  else startPlay(s);
+}
+
+function startPlay(s) {
+  s.phase = 'play';
+  s.turn = s.hands.findIndex((h) => h.some((c) => c.id === 'C2'));
+}
+
+export function legalCards(s, seat) {
+  const hand = s.hands[seat];
+  if (s.first && !s.trick.length) return hand.filter((c) => c.id === 'C2');
+  let ok = followable(hand, s.trick);
+  if (!s.trick.length && !s.broken) {
+    const non = ok.filter((c) => c.s !== 'H');
+    if (non.length) ok = non;
+  }
+  if (s.first) {
+    const clean = ok.filter((c) => !points(c));
+    if (clean.length) ok = clean;
+  }
+  return ok;
+}
+
+function endHand(s) {
+  const moon = s.taken.findIndex((t) => t === 26);
+  const add = moon >= 0 ? s.taken.map((_, i) => (i === moon ? 0 : 26)) : s.taken.slice();
+  s.lastHand = { taken: s.taken.slice(), add, moon };
+  s.scores = s.scores.map((x, i) => x + add[i]);
+  if (Math.max(...s.scores) >= TARGET) {
+    const lo = Math.min(...s.scores);
+    s.winner = [0, 1, 2, 3].filter((i) => s.scores[i] === lo);
+    s.phase = 'over';
+  } else {
+    s.phase = 'handover';
+    s.turn = s.humans[0];
+  }
+}
+
+const clone = (s) => ({
+  ...s,
+  hands: s.hands.map((h) => h.slice()), taken: s.taken.slice(), trick: s.trick.slice(),
+  scores: s.scores.slice(), passes: s.passes.slice(),
+});
+
+// ----- computer player -----
+const danger = (c) => (c.id === 'S12' ? 100 : c.s === 'S' && c.r > 12 ? 90 : c.s === 'H' ? 40 + c.r : c.r);
+const high = (cs) => cs.reduce((a, c) => (c.r > a.r ? c : a));
+const low = (cs) => cs.reduce((a, c) => (c.r < a.r ? c : a));
+
+export function botPass(hand) {
+  return hand.slice().sort((a, b) => danger(b) - danger(a)).slice(0, 3).map((c) => c.id);
+}
+
+export function botPlay(s, seat) {
+  const legal = legalCards(s, seat);
+  if (legal.length === 1) return legal[0];
+  if (!s.trick.length) {
+    const non = legal.filter((c) => c.s !== 'H' && !(c.s === 'S' && c.r >= 12));
+    return low(non.length ? non : legal);
+  }
+  const led = s.trick[0].card.s;
+  if (legal[0].s === led) {
+    const top = high(s.trick.filter((t) => t.card.s === led).map((t) => t.card));
+    const under = legal.filter((c) => c.r < top.r);
+    if (under.length) return high(under);
+    const pts = s.trick.reduce((a, t) => a + points(t.card), 0);
+    if (s.trick.length === 3 && !pts && !legal.some((c) => c.id === 'S12')) return high(legal);
+    return low(legal);
+  }
+  return legal.slice().sort((a, b) => danger(b) - danger(a))[0];
+}
+
+export default {
+  id: 'hearts',
+  name: 'Hearts',
+  icon: '♥',
+  blurb: 'Dodge hearts and the Queen of spades. You two + 2 computers.',
+  secret: true,
+  botDelay: (s) => (s.phase === 'pass' ? 250 : !s.trick.length && s.lastTrick ? 1700 : 750),
+  setups: [
+    { id: 'four', label: 'You two + 2 computers', detail: 'Everyone plays for themselves', seats: 4, humans: [0, 2] },
+  ],
+
+  setup(starter, rng, setup) {
+    const s = { seats: 4, humans: setup.humans, handNo: 0, passIdx: starter, scores: [0, 0, 0, 0], lastHand: null, winner: null };
+    deal(s, rng);
+    return s;
+  },
+
+  act(state, seat, a, rng) {
+    if (state.winner !== null) return { error: 'The game is over.' };
+    const s = clone(state);
+    if (a.type === 'next') {
+      if (s.phase !== 'handover') return { error: 'The hand is not finished.' };
+      if (!s.humans.includes(seat)) return { error: 'Waiting for a player.' };
+      deal(s, rng);
+      return { state: s };
+    }
+    if (seat !== s.turn) return { error: 'Not your turn.' };
+
+    if (a.type === 'pass') {
+      if (s.phase !== 'pass') return { error: 'Not time to pass.' };
+      const ids = Array.isArray(a.ids) ? [...new Set(a.ids)] : [];
+      if (ids.length !== 3 || !ids.every((id) => s.hands[seat].some((c) => c.id === id))) return { error: 'Pick exactly 3 of your cards.' };
+      s.passes[seat] = ids;
+      if (seat < 3) { s.turn = seat + 1; return { state: s }; }
+      const moving = s.passes.map((ids2, p) => s.hands[p].filter((c) => ids2.includes(c.id)));
+      s.hands = s.hands.map((h, p) => h.filter((c) => !s.passes[p].includes(c.id)));
+      moving.forEach((cards, p) => { s.hands[(p + s.passDir) % 4].push(...cards); });
+      s.received = moving.map((_, p) => moving[(p - s.passDir + 4) % 4].map((c) => c.id));
+      startPlay(s);
+      return { state: s };
+    }
+
+    if (a.type === 'play') {
+      if (s.phase !== 'play') return { error: 'Not time to play a card.' };
+      const card = legalCards(s, seat).find((c) => c.id === a.id);
+      if (!card) return { error: s.hands[seat].some((c) => c.id === a.id) ? 'You can\'t play that card now.' : 'You do not have that card.' };
+      s.hands[seat] = s.hands[seat].filter((c) => c !== card);
+      if (card.s === 'H') s.broken = true;
+      s.trick.push({ seat, card });
+      if (s.trick.length < 4) { s.turn = (seat + 1) % 4; return { state: s }; }
+      const w = trickWinner(s.trick, null);
+      s.taken[w] += s.trick.reduce((t, x) => t + points(x.card), 0);
+      s.lastTrick = { cards: s.trick.map((t) => ({ ...t, win: t.seat === w })), winner: w };
+      s.trick = [];
+      s.first = false;
+      s.turn = w;
+      if (s.hands[w].length === 0) endHand(s);
+      return { state: s };
+    }
+    return { error: 'Unknown move.' };
+  },
+
+  bot(s, seat) {
+    if (s.phase === 'pass') return { type: 'pass', ids: botPass(s.hands[seat]) };
+    return { type: 'play', id: botPlay(s, seat).id };
+  },
+
+  view(s, p) {
+    const myTurn = s.turn === p && s.phase === 'play';
+    return {
+      seats: 4, phase: s.phase, turn: s.turn, winner: s.winner, humans: s.humans,
+      hand: s.hands[p], counts: s.hands.map((h) => h.length),
+      taken: s.taken, scores: s.scores, trick: s.trick, lastTrick: s.lastTrick,
+      lastHand: s.lastHand, handNo: s.handNo, passDir: s.passDir,
+      received: s.phase === 'play' && s.received && s.hands[p].length === 13 ? s.received[p] : null,
+      legal: myTurn ? legalCards(s, p).map((c) => c.id) : [],
+      anyone: s.phase === 'handover',
+    };
+  },
+
+  status(v, me, names) {
+    if (v.winner !== null) return v.winner.includes(me) ? 'You win with the lowest score! 🎉' : `${v.winner.map((s) => names[s]).join(' & ')} wins`;
+    if (v.phase === 'handover') return `Hand ${v.handNo} done. Tap Next hand`;
+    const mine = v.turn === me;
+    if (v.phase === 'pass') return mine ? `Pick 3 cards to pass ${PASS_TEXT[PASS_DIR.indexOf(v.passDir)]}` : `${names[v.turn]} is choosing cards to pass…`;
+    return mine ? 'Your turn: play a card' : `${names[v.turn]}'s turn`;
+  },
+
+  render(root, v, ctx) {
+    const { me, names, send, canAct } = ctx;
+    const wrap = el('div', 'tt');
+    const board = el('div', 'tt-teams');
+    for (let s = 0; s < 4; s++) {
+      const b = el('div', `tt-team ${s === me ? 'us' : ''}`);
+      b.append(el('b', null, `${s === me ? 'You' : names[s]}: ${v.scores[s]}`), el('small', null, `this hand ${v.taken[s]}`));
+      board.append(b);
+    }
+    board.classList.add('four');
+    wrap.append(board, el('div', 'tt-target', `Game ends at ${TARGET}. Lowest score wins · Hand ${v.handNo}`));
+
+    const table = el('div', 'tt-table');
+    table.append(seatsEl(v, ctx, (s) => `${v.counts[s]} cards · ${v.taken[s]} pts`));
+    if (v.trick.length) table.append(trickEl(v.trick, v, ctx));
+    else if (v.lastTrick) table.append(trickEl(v.lastTrick.cards, v, ctx, `${names[v.lastTrick.winner]} took the trick`));
+    else table.append(trickEl([], v, ctx, v.phase === 'pass' ? 'Passing cards' : ''));
+    wrap.append(table);
+
+    if (v.received) wrap.append(el('p', 'tt-me', 'Cards passed to you are outlined.'));
+
+    if (v.phase === 'handover' || (v.winner !== null && v.lastHand)) {
+      const rows = [0, 1, 2, 3].map((s) => [s === me ? 'You' : names[s], v.lastHand.taken[s], '+' + v.lastHand.add[s], v.scores[s]]);
+      if (v.lastHand.moon >= 0) wrap.append(el('p', 'tt-me', `🌙 ${names[v.lastHand.moon]} shot the moon!`));
+      wrap.append(scoreTable(rows, ['', 'Took', 'Added', 'Total']));
+      if (v.phase === 'handover') {
+        const b = el('button', 'btn primary', 'Next hand');
+        b.addEventListener('click', () => send({ type: 'next' }));
+        wrap.append(b);
+      }
+    }
+
+    if (v.phase === 'pass' && canAct) {
+      const sel = passSel(v.hand);
+      const go = el('button', 'btn primary', `Pass ${sel.size}/3`);
+      go.disabled = sel.size !== 3;
+      go.addEventListener('click', () => { const ids = [...sel]; sel.clear(); send({ type: 'pass', ids }); });
+      const hand = handEl(v.hand, {
+        selected: sel,
+        onTap: (c) => {
+          if (sel.has(c.id)) sel.delete(c.id); else if (sel.size < 3) sel.add(c.id);
+          root.replaceChildren(); this.render(root, v, ctx);
+        },
+      });
+      wrap.append(go, hand);
+    } else {
+      const hand = handEl(v.hand, {
+        playable: canAct && v.phase === 'play' ? v.legal : [],
+        onTap: (c) => send({ type: 'play', id: c.id }),
+      });
+      if (v.received) hand.querySelectorAll('.pc').forEach((b) => { if (v.received.includes(b.dataset.id)) b.classList.add('got'); });
+      wrap.append(hand);
+    }
+    root.append(wrap);
+  },
+};
+
+// Cards picked for passing survive re-draws while the hand is unchanged.
+let selKey = '', selSet = new Set();
+function passSel(hand) {
+  const key = hand.map((c) => c.id).sort().join();
+  if (key !== selKey) { selKey = key; selSet = new Set(); }
+  return selSet;
+}

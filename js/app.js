@@ -1,5 +1,9 @@
 import { GAMES, getGame } from './games/index.js';
 import { Match } from './match.js';
+
+const BOT_NAMES = ['🤖 Robo', '🤖 Pixel', '🤖 Byte'];
+// ?fast in the address makes computer players move instantly (used by tests).
+const FAST_BOTS = new URLSearchParams(location.search).has('fast');
 import { Peer } from './net/peer.js';
 import { drawQR, scanQR } from './net/qr.js';
 
@@ -336,10 +340,10 @@ function onHostMessage(m) {
       keepAwake(true);
       if (S.match) pushGame(); else Lobby();
       break;
-    case 'pick': startGame(m.gameId); break;
+    case 'pick': startGame(m.gameId, m.setupId); break;
     case 'action': {
       if (!S.match) return;
-      const err = S.match.act(1, m.a);
+      const err = S.match.act(S.match.humans[1], m.a);
       if (err) S.peer.send({ t: 'error', msg: err });
       else pushGame();
       break;
@@ -369,23 +373,63 @@ function onGuestMessage(m) {
   }
 }
 
-// Host: send the guest their view, redraw ours.
+// Host: send the guest their view, redraw ours. Local: redraw.
+// Then let any computer players whose turn it is take it, one move at a time.
 function pushGame() {
-  S.peer?.send({ t: 'game', snap: S.match.snapshot(1), names: S.names });
+  if (S.mode === 'host') S.peer?.send({ t: 'game', snap: S.match.snapshot(S.match.humans[1]), names: S.names });
   GameScreen();
+  scheduleBots();
 }
 
-function startGame(id) {
+let botTimer = null;
+function scheduleBots() {
+  clearTimeout(botTimer);
+  const m = S.match;
+  if (!m || !m.botTurn()) return;
+  const delay = FAST_BOTS ? 20 : m.game.botDelay ? m.game.botDelay(m.state) : 800;
+  botTimer = setTimeout(() => {
+    if (S.match !== m) return;
+    try { m.botStep(); } catch (e) { console.error(e); toast('A computer player got stuck.'); return; }
+    pushGame();
+  }, delay);
+}
+
+function seatNames(snap) {
+  const names = [];
+  let b = 0;
+  for (let seat = 0; seat < (snap.seats || 2); seat++) {
+    const i = (snap.humans || [0, 1]).indexOf(seat);
+    names.push(i >= 0 ? S.names[i] : BOT_NAMES[b++]);
+  }
+  return names;
+}
+
+function startGame(id, setupId) {
   const game = getGame(id);
   if (!game) return;
-  if (S.mode === 'guest') return S.peer.send({ t: 'pick', gameId: id });
-  S.match = new Match(game);
+  const setups = game.setups || [];
+  if (setups.length > 1 && !setupId) return chooseSetup(game);
+  if (S.mode === 'guest') return S.peer.send({ t: 'pick', gameId: id, setupId });
+  S.match = new Match(game, setups.find((x) => x.id === setupId) || setups[0]);
   S.revealedFor = null;
-  if (S.mode === 'host') pushGame(); else GameScreen();
+  pushGame();
+}
+
+function chooseSetup(game) {
+  const sheet = h('div', { class: 'sheet' },
+    h('div', { class: 'sheet-box' },
+      h('h3', {}, game.name),
+      h('p', { class: 'muted small' }, 'How do you want to play?'),
+      game.setups.map((x) => h('button', {
+        class: 'btn big', onclick: () => { sheet.remove(); startGame(game.id, x.id); },
+      }, h('span', {}, x.label, h('small', {}, x.detail)))),
+      h('button', { class: 'btn ghost small', onclick: () => sheet.remove() }, 'Cancel')));
+  document.body.appendChild(sheet);
 }
 
 function toLobby() {
   if (S.mode === 'guest') return S.peer?.send({ t: 'lobby' });
+  clearTimeout(botTimer);
   S.match = null;
   if (S.mode === 'host') S.peer?.send({ t: 'lobby' });
   Lobby();
@@ -431,7 +475,8 @@ function Lobby() {
     h('div', { class: 'games' }, GAMES.map((g) =>
       h('button', { class: 'game-tile', onclick: () => startGame(g.id) },
         h('span', { class: 'game-icon' }, g.icon),
-        h('span', { class: 'game-text' }, h('b', {}, g.name), h('small', {}, g.blurb))))),
+        h('span', { class: 'game-text' }, h('b', {}, g.name), h('small', {}, g.blurb),
+          g.setups ? h('small', { class: 'tag' }, g.setups.some((x) => x.seats > 2) ? '🤖 with computer players' : '') : null)))),
     net ? h('p', { class: 'muted small center' }, 'Either of you can pick. Both phones switch to the game.') : null,
   );
 }
@@ -441,22 +486,29 @@ function confirmLeave() {
 }
 
 // ---------- game screen ----------
+// Which seat this screen shows. In pass & play it follows whichever person's
+// turn it is; while a computer plays, it stays on the last person shown.
+function localSeat(m) {
+  const turn = m.state.turn;
+  if (!m.isBot(turn) && m.state.winner === null) return turn;
+  if (S.revealedFor !== null) return S.revealedFor;
+  return m.humans.includes(turn) ? turn : m.humans[0];
+}
+
 function current() {
-  if (S.mode === 'guest') return { snap: S.snap, me: 1 };
+  if (S.mode === 'guest') return { snap: S.snap, me: S.snap?.me ?? 1 };
   const m = S.match;
-  if (S.mode === 'host') return { snap: m.snapshot(0), me: 0 };
-  // local: show the board from the point of view of whoever's turn it is
-  const game = m.game;
-  const me = game.secret && m.state.winner !== null && S.revealedFor !== null ? S.revealedFor : m.state.turn;
+  if (S.mode === 'host') return { snap: m.snapshot(m.humans[0]), me: m.humans[0] };
+  const me = localSeat(m);
   return { snap: m.snapshot(me), me };
 }
 
 function sendAction(a) {
   if (S.mode === 'guest') return S.peer.send({ t: 'action', a });
-  const actor = S.mode === 'host' ? 0 : S.match.state.turn;
+  const actor = S.mode === 'host' ? S.match.humans[0] : localSeat(S.match);
   const err = S.match.act(actor, a);
   if (err) return toast(err);
-  if (S.mode === 'host') pushGame(); else GameScreen();
+  pushGame();
 }
 
 function rematch() {
@@ -464,8 +516,10 @@ function rematch() {
   const err = S.match.rematch();
   if (err) return toast(err);
   S.revealedFor = null;
-  if (S.mode === 'host') pushGame(); else GameScreen();
+  pushGame();
 }
+
+const isWinner = (w, seat) => (Array.isArray(w) ? w.includes(seat) : w === seat);
 
 function GameScreen() {
   const { snap, me } = current();
@@ -475,39 +529,46 @@ function GameScreen() {
   const local = S.mode === 'local';
   const over = v.winner !== null;
 
+  const names = seatNames(snap);
+  const humans = snap.humans || [0, 1];
+  const humanTurn = humans.includes(v.turn);
+
   // Pass & play with hidden cards: cover the screen until the next player is ready.
-  if (local && game.secret && !over && S.revealedFor !== v.turn) {
-    return Curtain(S.names[v.turn], () => { S.revealedFor = v.turn; GameScreen(); });
+  if (local && game.secret && !over && S.revealedFor !== me) {
+    return Curtain(names[me], () => { S.revealedFor = me; GameScreen(); });
   }
   if (local && over && S.revealedFor === null) S.revealedFor = me;
 
-  let status = game.status(v, me, S.names);
+  let status = game.status(v, me, names);
   if (local) {
     status = over
-      ? (v.winner === 'draw' ? "It's a draw!" : `${S.names[v.winner]} wins! 🎉`)
-      : `${S.names[v.turn]} · ${status}`;
+      ? (v.winner === 'draw' ? "It's a draw!"
+        : `${(Array.isArray(v.winner) ? v.winner : [v.winner]).map((x) => names[x]).join(' & ')} win${Array.isArray(v.winner) && v.winner.length > 1 ? '' : 's'}! 🎉`)
+      : humanTurn && v.turn === me ? `${names[me]} · ${status}` : status;
   }
-  const canAct = !over && v.turn === me;
+  const canAct = !over && (v.turn === me || (v.anyone === true && humans.includes(me)));
 
-  const label = (p) => (!local && p === me ? 'You' : S.names[p]);
+  const label = (i) => (!local && humans[i] === me ? 'You' : S.names[i]);
   const score = h('div', { class: 'score' },
-    h('span', { class: `who p0 ${v.turn === 0 && !over ? 'active' : ''}` }, label(0)),
+    h('span', { class: `who p0 ${v.turn === humans[0] && !over ? 'active' : ''}` }, label(0)),
     h('b', {}, `${snap.scores[0]} – ${snap.scores[1]}`),
-    h('span', { class: `who p1 ${v.turn === 1 && !over ? 'active' : ''}` }, label(1)));
+    h('span', { class: `who p1 ${v.turn === humans[1] && !over ? 'active' : ''}` }, label(1)));
+  const botScore = snap.botWins ? h('p', { class: 'muted small center' }, `Computers have won ${snap.botWins}`) : null;
 
   const board = h('div', { class: 'board' });
-  game.render(board, v, { me, names: S.names, send: sendAction, canAct, local });
+  game.render(board, v, { me, names, send: sendAction, canAct, local });
 
   screen(
     topbar(game.name, toLobby, h('span', { class: 'round' }, `Round ${snap.round}`)),
     score,
+    botScore,
     h('p', { class: `status ${over ? 'over' : canAct || local ? 'mine' : ''}` }, status),
     board,
     over ? h('div', { class: 'stack' },
       h('button', { class: 'btn primary big', onclick: rematch }, 'Play again'),
       h('button', { class: 'btn ghost small', onclick: toLobby }, 'Choose another game')) : null,
   );
-  if (over && v.winner === me && !local) celebrate();
+  if (over && isWinner(v.winner, me) && !local) celebrate();
 }
 
 function Curtain(name, onReady) {
