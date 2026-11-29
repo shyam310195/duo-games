@@ -2,7 +2,7 @@
 // (3+ in a row of one suit, ace low), add cards to any meld on the table,
 // then discard one. First to get rid of every card wins the hand.
 import {
-  makeDeck, shuffle, sortHand, SUIT_SYM,
+  makeDeck, shuffle, sortHand, SUIT_SYM, pickRandom,
   el, seatsEl, cardEl, handEl, scoreTable,
 } from './cards.js';
 
@@ -51,7 +51,12 @@ function refillStock(s, rng) {
   const top = s.discard.pop();
   s.stock = shuffle(s.discard, rng);
   s.discard = [top];
+  s.reshuffles = (s.reshuffles || 0) + 1;
 }
+
+// After the deck has run out this many times, nobody is going out: the hand
+// ends and the lowest count of points left in hand wins.
+const MAX_RESHUFFLES = 3;
 
 const clone = (s) => ({
   ...s,
@@ -63,6 +68,56 @@ function finish(s, seat) {
   s.winner = seat;
   s.phase = 'over';
   s.lastHand = s.hands.map((h) => h.reduce((a, c) => a + deadwood(c), 0));
+}
+
+// ----- hard computer player -----
+// Counts which useful cards are still unseen (not in its hand, on the table or
+// in the discard pile), and avoids discarding what the next player has shown
+// they want.
+function hardBot(s, seat) {
+  const hand = s.hands[seat];
+  const seen = new Set([...hand, ...s.discard, ...s.melds.flatMap((m) => m.cards)].map((c) => c.id));
+  const hidden = makeDeck().filter((c) => !seen.has(c.id));
+  // How many unseen cards would turn `c` into part of a meld with our hand.
+  const outs = (c, cards) => {
+    const others = cards.filter((d) => d.id !== c.id);
+    let n = 0;
+    const sameRank = others.filter((d) => d.r === c.r).length;
+    if (sameRank >= 1) n += hidden.filter((h) => h.r === c.r).length;
+    const suit = others.filter((d) => d.s === c.s).map(val);
+    const v = val(c);
+    if (suit.includes(v - 1) || suit.includes(v + 1) || suit.includes(v - 2) || suit.includes(v + 2)) {
+      n += hidden.filter((h) => h.s === c.s && Math.abs(val(h) - v) <= 2 && val(h) !== v).length;
+    }
+    return n;
+  };
+
+  if (s.phase === 'draw') {
+    const top = s.discard[s.discard.length - 1];
+    if (top) {
+      const m = findMeld([...hand, top]);
+      if ((m && m.includes(top)) || s.melds.some((x) => meldKind([...x.cards, top]))) return { type: 'drawDiscard' };
+    }
+    return s.stock.length || s.discard.length >= 2 ? { type: 'drawStock' } : { type: 'drawDiscard' };
+  }
+
+  const m = findMeld(hand);
+  // (Holding melds back to go out all at once tested worse, so put them down.)
+  if (m) return { type: 'meld', ids: m.map((c) => c.id) };
+  const lo = findLayoff(hand, s.melds);
+  if (lo) return { type: 'layoff', ...lo };
+
+  const next = (seat + 1) % s.seats;
+  const wanted = (s.pickups || []).filter((p) => p.seat === next).map((p) => ({ r: Number(p.id.slice(1)), s: p.id[0] }));
+  const helpsNext = (c) => wanted.some((w) => w.r === c.r || (w.s === c.s && Math.abs((w.r === 14 ? 1 : w.r) - val(c)) <= 2));
+  const fitsTable = (c) => s.melds.some((x) => meldKind([...x.cards, c]));
+  const pool = hand.filter((c) => c.id !== s.took || hand.length === 1);
+  const score = (c) => {
+    const o = outs(c, hand);
+    return deadwood(c) + (o === 0 ? 20 : 0) - 4 * o - (helpsNext(c) ? 12 : 0) - (fitsTable(c) ? 6 : 0);
+  };
+  const pick = pool.reduce((a, c) => (score(c) > score(a) ? c : a));
+  return { type: 'discard', id: pick.id };
 }
 
 const rummy = {
@@ -101,6 +156,13 @@ const rummy = {
     if (a.type === 'drawStock' || a.type === 'drawDiscard') {
       if (s.phase !== 'draw') return { error: 'You already drew this turn.' };
       if (a.type === 'drawStock') {
+        if (!s.stock.length && (s.reshuffles || 0) >= MAX_RESHUFFLES) {
+          const pts = s.hands.map((h) => h.reduce((a, c) => a + deadwood(c), 0));
+          const lo = Math.min(...pts);
+          finish(s, pts.indexOf(lo));
+          s.stalled = true;
+          return { state: s };
+        }
         refillStock(s, rng);
         if (!s.stock.length) return { error: 'The deck is empty. Take the discard.' };
         hand.push(s.stock.pop());
@@ -111,6 +173,7 @@ const rummy = {
         const c = s.discard.pop();
         hand.push(c);
         s.took = c.id;
+        s.pickups = [...(s.pickups || []), { seat, id: c.id }];
         s.log = `took the ${c.r === 14 ? 'A' : c.r > 10 ? 'JQK'[c.r - 11] : c.r}${SUIT_SYM[c.s]}`;
       }
       s.phase = 'play';
@@ -159,7 +222,16 @@ const rummy = {
     return { error: 'Unknown move.' };
   },
 
-  bot(s, seat) {
+  bot(s, seat, rng = Math.random, level = 'normal') {
+    if (level === 'hard') return hardBot(s, seat);
+    if (level === 'easy' && rng() < 0.6) {
+      const hand = s.hands[seat];
+      if (s.phase === 'draw') return { type: s.stock.length || s.discard.length >= 2 ? 'drawStock' : 'drawDiscard' };
+      const m = findMeld(hand);
+      if (m && rng() < 0.6) return { type: 'meld', ids: m.map((c) => c.id) };
+      const pool = hand.filter((c) => c.id !== s.took || hand.length === 1);
+      return { type: 'discard', id: pickRandom(pool, rng).id };
+    }
     const hand = s.hands[seat];
     if (s.phase === 'draw') {
       const top = s.discard[s.discard.length - 1];
@@ -186,12 +258,13 @@ const rummy = {
       seats: s.seats, humans: s.humans, turn: s.turn, phase: s.phase, winner: s.winner,
       hand: s.hands[p], counts: s.hands.map((h) => h.length),
       melds: s.melds, top: s.discard[s.discard.length - 1] || null, stockCount: s.stock.length,
-      took: s.turn === p ? s.took : null, lastHand: s.lastHand, log: s.log, logBy: s.logBy ?? null,
+      took: s.turn === p ? s.took : null, stalled: !!s.stalled, lastHand: s.lastHand, log: s.log, logBy: s.logBy ?? null,
       hands: s.winner !== null ? s.hands : null,
     };
   },
 
   status(v, me, names) {
+    if (v.winner !== null && v.stalled) return v.winner === me ? 'Deck ran out: you win with the fewest points 🎉' : `Deck ran out: ${names[v.winner]} wins with the fewest points`;
     if (v.winner !== null) return v.winner === me ? 'You went out! 🎉' : `${names[v.winner]} went out`;
     if (v.turn !== me) return `${names[v.turn]}'s turn`;
     return v.phase === 'draw' ? 'Your turn: draw from the deck or take the discard' : 'Meld if you can, then discard one card';
@@ -238,7 +311,7 @@ const rummy = {
     wrap.append(melds);
 
     if (v.winner !== null) {
-      const rows = v.lastHand.map((pts, s) => [s === me ? 'You' : names[s], s === v.winner ? 'went out' : `${pts}`]);
+      const rows = v.lastHand.map((pts, s) => [s === me ? 'You' : names[s], s === v.winner && !v.stalled ? 'went out' : `${pts}`]);
       wrap.append(scoreTable(rows, ['', 'Points left in hand']));
     }
 

@@ -1,4 +1,5 @@
 import { GAMES, getGame } from './games/index.js';
+import { LEVELS } from './games/cards.js';
 import { Match } from './match.js';
 
 const BOT_NAMES = ['🤖 Robo', '🤖 Pixel', '🤖 Byte'];
@@ -340,7 +341,7 @@ function onHostMessage(m) {
       keepAwake(true);
       if (S.match) pushGame(); else Lobby();
       break;
-    case 'pick': startGame(m.gameId, m.setupId); break;
+    case 'pick': startGame(m.gameId, m.setupId, m.level); break;
     case 'action': {
       if (!S.match) return;
       const err = S.match.act(S.match.humans[1], m.a);
@@ -404,13 +405,18 @@ function seatNames(snap) {
   return names;
 }
 
-function startGame(id, setupId) {
+const hasBots = (g) => (g.setups || []).some((x) => x.seats > x.humans.length);
+const LEVEL_IDS = LEVELS.map((l) => l.id);
+const myLevel = () => (LEVEL_IDS.includes(store.get('level')) ? store.get('level') : 'normal');
+
+function startGame(id, setupId, level) {
   const game = getGame(id);
   if (!game) return;
   const setups = game.setups || [];
   if (setups.length > 1 && !setupId) return chooseSetup(game);
-  if (S.mode === 'guest') return S.peer.send({ t: 'pick', gameId: id, setupId });
-  S.match = new Match(game, setups.find((x) => x.id === setupId) || setups[0]);
+  level = LEVEL_IDS.includes(level) ? level : myLevel();
+  if (S.mode === 'guest') return S.peer.send({ t: 'pick', gameId: id, setupId, level });
+  S.match = new Match(game, setups.find((x) => x.id === setupId) || setups[0], Math.random, level);
   S.revealedFor = null;
   pushGame();
 }
@@ -471,6 +477,7 @@ function Lobby() {
     net
       ? h('p', { class: 'pill ok' }, h('span', { class: 'dot' }), ` Playing with ${partner}`)
       : h('p', { class: 'pill' }, `${S.names[0]} vs ${S.names[1]}`),
+    levelPicker(),
     h('h3', { class: 'section' }, 'Pick a game'),
     h('div', { class: 'games' }, GAMES.map((g) =>
       h('button', { class: 'game-tile', onclick: () => startGame(g.id) },
@@ -479,6 +486,16 @@ function Lobby() {
           g.setups ? h('small', { class: 'tag' }, g.setups.some((x) => x.seats > 2) ? '🤖 with computer players' : '') : null)))),
     net ? h('p', { class: 'muted small center' }, 'Either of you can pick. Both phones switch to the game.') : null,
   );
+}
+
+function levelPicker() {
+  const row = h('div', { class: 'levels', role: 'radiogroup', 'aria-label': 'Computer players' });
+  const draw = () => row.replaceChildren(...LEVELS.map((l) => h('button', {
+    class: `level ${myLevel() === l.id ? 'on' : ''}`, role: 'radio', 'aria-checked': String(myLevel() === l.id),
+    onclick: () => { store.set('level', l.id); draw(); },
+  }, l.label)));
+  draw();
+  return h('div', { class: 'level-box' }, h('span', { class: 'muted small' }, '🤖 Computer players'), row);
 }
 
 function confirmLeave() {
@@ -559,7 +576,9 @@ function GameScreen() {
   game.render(board, v, { me, names, send: sendAction, canAct, local });
 
   screen(
-    topbar(game.name, toLobby, h('span', { class: 'round' }, `Round ${snap.round}`)),
+    topbar(game.name, toLobby, h('span', { class: 'round' },
+      hasBots(game) && (snap.seats || 2) > (snap.humans || [0, 1]).length
+        ? `🤖 ${LEVELS.find((l) => l.id === snap.level)?.label || ''} · R${snap.round}` : `Round ${snap.round}`)),
     score,
     botScore,
     h('p', { class: `status ${over ? 'over' : canAct || local ? 'mine' : ''}` }, status),

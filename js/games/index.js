@@ -24,7 +24,9 @@
 //                                     // every seat not in `humans` is a computer.
 //                                     // setup() gets the chosen one as 3rd argument.
 //                                     // More than one setup = players pick in a menu.
-//   bot(state, seat, rng) -> action   // the computer's move for `seat` (must be legal)
+//   bot(state, seat, rng, level) -> action  // the computer's move for `seat` (must be legal).
+//                                     // level: 'easy' | 'normal' | 'hard'. Only use what
+//                                     // that seat could know: never other hands.
 //   botDelay(state) -> ms             // pause before a computer moves, so people can follow
 //   winner may also be an array of seats (a winning team).
 //   view.anyone = true lets either person act even when it isn't their turn

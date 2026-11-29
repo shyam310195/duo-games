@@ -141,3 +141,41 @@ export function scoreTable(rows, head) {
   }
   return t;
 }
+
+// ----- public memory for smarter computer players -----
+// Everything here is information every player at the table has seen: the
+// cards already played and which players have shown they are out of a suit.
+// Computer players never look at anyone else's hand.
+
+export function resetMemory(s) {
+  s.played = [];
+  s.voids = ['', '', '', ''];
+}
+
+// Call when `seat` plays `card` to s.trick (before pushing it).
+export function remember(s, seat, card) {
+  s.played = [...(s.played || []), card.id];
+  const led = s.trick.length ? s.trick[0].card.s : null;
+  if (led && card.s !== led && !(s.voids[seat] || '').includes(led)) {
+    s.voids = s.voids.map((v, i) => (i === seat ? v + led : v));
+  }
+}
+
+// Cards this seat has not seen yet (in other players' hands).
+export function unseen(s, seat) {
+  const seen = new Set([...(s.played || []), ...s.hands[seat].map((c) => c.id), ...s.trick.map((t) => t.card.id)]);
+  return makeDeck().filter((c) => !seen.has(c.id));
+}
+
+// True if no unseen card of the same suit outranks `card`.
+export const isBoss = (card, hidden) => !hidden.some((c) => c.s === card.s && c.r > card.r);
+
+export const LEVELS = [
+  { id: 'easy', label: 'Easy' },
+  { id: 'normal', label: 'Normal' },
+  { id: 'hard', label: 'Hard' },
+];
+
+export function pickRandom(arr, rng) {
+  return arr[Math.floor(rng() * arr.length)];
+}

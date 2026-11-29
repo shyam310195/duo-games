@@ -71,10 +71,13 @@ async function playOut(pages, label, limit = 4000) {
   await pair(host, guest);
   console.log('paired ✓');
 
-  // Spades, partners
+  // Spades, partners, with the guest choosing Hard computer players
+  await guest.click('.level:has-text("Hard")');
   await guest.click('text=Spades');
   await guest.click('text=Partners');
   await host.waitForSelector('.tt'); await guest.waitForSelector('.tt');
+  await host.waitForSelector('.round:has-text("Hard")');
+  console.log('level Hard shown on both phones ✓');
   await host.waitForTimeout(300);
   await host.screenshot({ path: SHOTS + '/spades-host.png' });
   await playOut([host, guest], 'spades');

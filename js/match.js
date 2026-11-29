@@ -5,8 +5,9 @@
 export const DUO = { id: 'duo', seats: 2, humans: [0, 1] };
 
 export class Match {
-  constructor(game, setup = null, rng = Math.random) {
+  constructor(game, setup = null, rng = Math.random, level = 'normal') {
     this.game = game;
+    this.level = level; // computer players: 'easy' | 'normal' | 'hard'
     this.setup = setup || (game.setups && game.setups[0]) || DUO;
     this.rng = rng;
     this.scores = [0, 0];
@@ -56,7 +57,7 @@ export class Match {
   botStep() {
     if (!this.botTurn()) return false;
     const seat = this.state.turn;
-    const err = this.act(seat, this.game.bot(this.state, seat, this.rng));
+    const err = this.act(seat, this.game.bot(this.state, seat, this.rng, this.level));
     if (err) throw new Error(`${this.game.id} bot at seat ${seat}: ${err}`);
     return true;
   }
@@ -73,6 +74,7 @@ export class Match {
     return {
       gameId: this.game.id,
       setupId: this.setup.id,
+      level: this.level,
       seats: this.setup.seats,
       humans: this.humans,
       me: seat,

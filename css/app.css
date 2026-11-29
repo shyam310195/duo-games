@@ -336,3 +336,8 @@ table.scores td:first-child { text-align: left; font-weight: 600; }
 
 .rummy .seats-4 .seat.left, .rummy .seats-4 .seat.right { margin-top: 0; }
 .btn:disabled { opacity: .45; cursor: default; transform: none; }
+
+.level-box { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.levels { display: flex; background: var(--surface-2); border-radius: 12px; padding: 3px; }
+.level { border: 0; background: transparent; padding: 8px 12px; border-radius: 9px; font-size: 14px; font-weight: 600; color: var(--muted); }
+.level.on { background: var(--surface); color: var(--text); box-shadow: var(--shadow); }
