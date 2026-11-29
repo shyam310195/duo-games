@@ -280,12 +280,14 @@ const rummy = {
 
     const piles = el('div', 'rm-piles');
     const stock = cardEl(null, 'button');
+    stock.dataset.o = 'deck';
     stock.classList.add('rm-stock');
     stock.append(el('span', 'deck-count', String(v.stockCount)));
     stock.disabled = !(canAct && v.phase === 'draw');
     stock.setAttribute('aria-label', 'Draw from the deck');
     stock.addEventListener('click', () => send({ type: 'drawStock' }));
     const disc = v.top ? cardEl(v.top, 'button') : el('button', 'pc empty');
+    if (v.top && v.logBy !== null) disc.dataset.from = `seat-${v.logBy}`;
     disc.disabled = !(canAct && v.phase === 'draw' && v.top);
     disc.setAttribute('aria-label', 'Take the discard');
     disc.addEventListener('click', () => send({ type: 'drawDiscard' }));
@@ -300,7 +302,7 @@ const rummy = {
       const b = el('button', 'rm-meld');
       b.append(el('small', null, m.owner === me ? 'You' : names[m.owner]));
       const row = el('div', 'rm-row');
-      m.cards.forEach((c) => row.append(cardEl(c)));
+      m.cards.forEach((c) => { const e = cardEl(c); e.dataset.from = `seat-${m.owner}`; row.append(e); });
       b.append(row);
       const one = sel.size === 1 ? v.hand.find((c) => sel.has(c.id)) : null;
       b.disabled = !(canAct && v.phase === 'play' && one && meldKind([...m.cards, one]));

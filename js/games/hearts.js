@@ -293,7 +293,7 @@ export default {
     const table = el('div', 'tt-table');
     table.append(seatsEl(v, ctx, (s) => `${v.counts[s]} cards · ${v.taken[s]} pts`));
     if (v.trick.length) table.append(trickEl(v.trick, v, ctx));
-    else if (v.lastTrick) table.append(trickEl(v.lastTrick.cards, v, ctx, `${names[v.lastTrick.winner]} took the trick`));
+    else if (v.lastTrick) table.append(trickEl(v.lastTrick.cards, v, ctx, `${names[v.lastTrick.winner]} took the trick`, v.lastTrick.winner));
     else table.append(trickEl([], v, ctx, v.phase === 'pass' ? 'Passing cards' : ''));
     wrap.append(table);
 

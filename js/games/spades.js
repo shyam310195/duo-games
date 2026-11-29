@@ -353,7 +353,7 @@ export default {
     const table = el('div', 'tt-table');
     table.append(seatsEl(v, ctx, info));
     if (v.trick.length) table.append(trickEl(v.trick, v, ctx));
-    else if (v.lastTrick) table.append(trickEl(v.lastTrick.cards, v, ctx, `${names[v.lastTrick.winner]} won the trick`));
+    else if (v.lastTrick) table.append(trickEl(v.lastTrick.cards, v, ctx, `${names[v.lastTrick.winner]} won the trick`, v.lastTrick.winner));
     else table.append(trickEl([], v, ctx, v.phase === 'bid' ? 'Bidding' : ''));
     wrap.append(table);
 

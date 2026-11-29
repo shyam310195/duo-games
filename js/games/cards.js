@@ -69,6 +69,7 @@ export function cardEl(c, tag = 'div') {
   e.append(corner, el('span', 'pc-mid', SUIT_SYM[c.s]));
   e.setAttribute('aria-label', cardName(c));
   e.dataset.id = c.id;
+  e.dataset.k = c.id; // lets the card glide between redraws (see anim.js)
   return e;
 }
 
@@ -89,6 +90,7 @@ export function seatsEl(v, ctx, info) {
   for (let s = 0; s < v.seats; s++) {
     if (s === ctx.me) continue;
     const box = el('div', `seat ${pos[s]} ${v.turn === s && v.winner === null ? 'active' : ''}`);
+    box.dataset.o = `seat-${s}`;
     box.append(el('b', null, ctx.names[s]));
     const sub = info(s);
     if (sub) box.append(el('small', null, sub));
@@ -99,17 +101,23 @@ export function seatsEl(v, ctx, info) {
 
 // The cards on the table in the middle, placed by seat.
 // trick: [{seat, card}]; caption: text under it.
-export function trickEl(trick, v, ctx, caption) {
+// winner: seat that took this (finished) trick; the cards then drift to them.
+export function trickEl(trick, v, ctx, caption, winner = null) {
   const pos = seatPositions(ctx.me, v.seats);
   const box = el('div', 'trick');
   for (const t of trick) {
     const c = cardEl(t.card);
+    c.dataset.from = `seat-${t.seat}`;
     c.classList.add(`at-${pos[t.seat]}`);
     if (t.win) c.classList.add('won');
     box.append(c);
   }
   const wrap = el('div', 'trick-wrap');
   wrap.append(box, el('div', 'trick-cap', caption || ''));
+  if (winner !== null) {
+    wrap.dataset.winner = winner;
+    wrap.dataset.sig = trick.map((t) => t.card.id).join();
+  }
   return wrap;
 }
 
@@ -118,6 +126,8 @@ export function handEl(hand, { playable, selected, onTap, aceLow = false }) {
   const row = el('div', 'pc-hand');
   for (const c of sortHand(hand, aceLow)) {
     const b = cardEl(c, 'button');
+    b.dataset.from = 'deck';   // new cards fly in from the deck (or pop in when dealt)
+    b.setAttribute('data-enter', '');
     const ok = !playable || playable.includes(c.id);
     b.disabled = !ok;
     if (ok && playable) b.classList.add('ok');
