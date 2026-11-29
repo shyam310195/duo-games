@@ -10,8 +10,13 @@ Games so far:
 - **Tic-Tac-Toe**: three in a row.
 - **Spectra**: an original colour-and-number card game. Match the top card by
   colour or symbol; first to empty their hand wins. Rules are below.
+- **Spades** (4 seats, you two + 2 computers): play as **Partners** (you two
+  against two computers) or **Rivals** (each of you teamed with a computer).
+- **Hearts** (4 seats, you two + 2 computers, everyone for themselves).
+- **Rummy**: just you two, or add 1 or 2 computers.
 
-Every game also has a **Pass & play** mode on a single phone.
+Every game also has a **Pass & play** mode on a single phone. The computer
+players run on the host phone, so nobody can peek at anyone else's cards.
 
 ## 1. Put it online (once, free)
 
@@ -72,6 +77,29 @@ Personal Hotspot instead; and start again on both phones (each code works once).
 - First to play their last card wins the round. Starting player alternates
   each round, and the score is kept until you leave the game.
 
+## Card game rules (short version)
+
+**Spades.** Partners sit opposite each other. Each hand everyone is dealt 13
+cards and bids how many tricks they expect to win (Nil = zero). Follow the suit
+that was led if you can; spades are trumps and can't be led until someone has
+played one. A team that makes its combined bid scores 10 per trick bid plus 1
+per extra trick ("bag"); missing it loses 10 per trick bid. Every 10 bags costs
+100. Nil scores +100 if that player takes no tricks, otherwise −100. First team
+to 300 wins.
+
+**Hearts.** Before each hand pick 3 cards to pass (left, right, across, then
+no pass, in turn). The 2♣ leads the first trick; follow suit if you can. Each
+heart you take is 1 point and the Q♠ is 13. You can't lead hearts until one has
+been played, or play points on the first trick. Take all 26 points to "shoot
+the moon" and everyone else gets 26 instead. When someone reaches 50 the game
+ends and the lowest score wins.
+
+**Rummy.** 10 cards each with two players, 7 with three or four. On your turn
+draw from the deck or take the top discard. Put down sets (3 or 4 of the same
+rank) or runs (3+ in a row in one suit; ace is low), add single cards to any
+meld on the table, then discard one card. You can't discard a card you just
+picked up from the pile. The first player with no cards left wins.
+
 ## How it works
 
 - **Static PWA**: `index.html`, ES modules, no framework and no build step.
@@ -104,13 +132,24 @@ Pairing, turns over the network, pass-and-play, scores and rematches are
 handled by the shell (`js/app.js`, `js/match.js`), so a game only implements
 its own rules and drawing.
 
+For games with more seats or computer players, also give the game `setups`
+(how many seats and which seats the two people sit in) and a `bot(state, seat)`
+function that returns a legal move. Every seat that isn't a person is played by
+`bot`, one move at a time with a short pause so you can follow along.
+`js/games/cards.js` has a shared 52-card deck, trick-taking helpers and the
+card/table drawing used by Spades, Hearts and Rummy.
+
 ### Developing
 
 ```sh
-npm start             # serves the app at http://localhost:8080
-npm test              # game rule tests (Node 18+)
-node tests/e2e.cjs    # two browsers pair and play both games (needs Playwright + npm start)
+npm start                   # serves the app at http://localhost:8080
+npm test                    # game rule and computer-player tests (Node 18+)
+node tests/e2e.cjs          # two browsers pair and play Tic-Tac-Toe and Spectra
+node tests/e2e-cards.cjs    # two browsers play Spades, Hearts and Rummy with computers
 ```
+
+The e2e scripts need Playwright and `npm start` running. Adding `?fast` to the
+address makes computer players move instantly, which the tests use.
 
 Camera access requires HTTPS (or localhost), which GitHub Pages provides.
 
