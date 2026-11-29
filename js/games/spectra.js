@@ -203,6 +203,7 @@ export default {
 
     // Opponent
     const opp = el('div', 'sp-opp');
+    opp.dataset.o = 'seat-opp';
     const oppName = el('div', 'sp-who');
     oppName.textContent = `${names[1 - me]} · ${v.oppCount} card${v.oppCount === 1 ? '' : 's'}`;
     if (v.oppCount === 1 && v.winner === null) oppName.appendChild(badge('Last card!'));
@@ -216,6 +217,7 @@ export default {
     // Table
     const table = el('div', 'sp-table');
     const deck = el('button', 'card back deck');
+    deck.dataset.o = 'deck';
     deck.setAttribute('aria-label', 'Draw a card');
     deck.appendChild(el('span', 'deck-count')).textContent = v.deckCount;
     deck.disabled = !canAct || v.drawn !== null;
@@ -223,6 +225,7 @@ export default {
     deck.addEventListener('click', () => send({ type: 'draw' }));
     table.appendChild(deck);
     const pile = cardEl(v.top);
+    pile.dataset.from = 'seat-opp';
     pile.classList.add('pile');
     table.appendChild(pile);
     const sw = el('div', `sp-color ${v.color}`);
@@ -250,6 +253,8 @@ export default {
       (a.c === null) - (b.c === null) || COLORS.indexOf(a.c) - COLORS.indexOf(b.c) || order(a) - order(b));
     for (const c of sorted) {
       const b = cardEl(c, 'button');
+      b.dataset.from = 'deck';
+      b.setAttribute('data-enter', '');
       const ok = canAct && v.playable.includes(c.id);
       b.disabled = !ok;
       if (ok) b.classList.add('ok');
@@ -290,6 +295,7 @@ function cardEl(c, tag = 'div') {
   a.textContent = b.textContent = label(c);
   e.append(a, big, b);
   e.setAttribute('aria-label', describe(c));
+  e.dataset.k = `sp${c.id}`;
   return e;
 }
 

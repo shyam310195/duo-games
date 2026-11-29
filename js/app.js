@@ -1,4 +1,7 @@
 import { GAMES, getGame } from './games/index.js';
+import { LEVELS } from './games/cards.js';
+import { capture, play, sweep } from './anim.js';
+import { sfx, soundOn, setSound } from './sound.js';
 import { Match } from './match.js';
 
 const BOT_NAMES = ['🤖 Robo', '🤖 Pixel', '🤖 Byte'];
@@ -337,10 +340,11 @@ function onHostMessage(m) {
     case 'hello':
       S.names[1] = m.name || 'Guest';
       toast(`Connected to ${S.names[1]}`);
+      sfx('connect');
       keepAwake(true);
       if (S.match) pushGame(); else Lobby();
       break;
-    case 'pick': startGame(m.gameId, m.setupId); break;
+    case 'pick': startGame(m.gameId, m.setupId, m.level); break;
     case 'action': {
       if (!S.match) return;
       const err = S.match.act(S.match.humans[1], m.a);
@@ -359,6 +363,7 @@ function onGuestMessage(m) {
     case 'hello':
       S.names[0] = m.name || 'Host';
       toast(`Connected to ${S.names[0]}`);
+      sfx('connect');
       keepAwake(true);
       Lobby();
       break;
@@ -404,13 +409,18 @@ function seatNames(snap) {
   return names;
 }
 
-function startGame(id, setupId) {
+const hasBots = (g) => (g.setups || []).some((x) => x.seats > x.humans.length);
+const LEVEL_IDS = LEVELS.map((l) => l.id);
+const myLevel = () => (LEVEL_IDS.includes(store.get('level')) ? store.get('level') : 'normal');
+
+function startGame(id, setupId, level) {
   const game = getGame(id);
   if (!game) return;
   const setups = game.setups || [];
   if (setups.length > 1 && !setupId) return chooseSetup(game);
-  if (S.mode === 'guest') return S.peer.send({ t: 'pick', gameId: id, setupId });
-  S.match = new Match(game, setups.find((x) => x.id === setupId) || setups[0]);
+  level = LEVEL_IDS.includes(level) ? level : myLevel();
+  if (S.mode === 'guest') return S.peer.send({ t: 'pick', gameId: id, setupId, level });
+  S.match = new Match(game, setups.find((x) => x.id === setupId) || setups[0], Math.random, level);
   S.revealedFor = null;
   pushGame();
 }
@@ -459,6 +469,8 @@ function LocalSetup() {
 
 // ---------- lobby ----------
 function Lobby() {
+  S.screenKey = null;
+  S.prevView = null;
   document.querySelector('.sheet.lost')?.remove();
   const net = S.mode !== 'local';
   const leave = () => {
@@ -471,6 +483,8 @@ function Lobby() {
     net
       ? h('p', { class: 'pill ok' }, h('span', { class: 'dot' }), ` Playing with ${partner}`)
       : h('p', { class: 'pill' }, `${S.names[0]} vs ${S.names[1]}`),
+    levelPicker(),
+    soundToggle(),
     h('h3', { class: 'section' }, 'Pick a game'),
     h('div', { class: 'games' }, GAMES.map((g) =>
       h('button', { class: 'game-tile', onclick: () => startGame(g.id) },
@@ -479,6 +493,28 @@ function Lobby() {
           g.setups ? h('small', { class: 'tag' }, g.setups.some((x) => x.seats > 2) ? '🤖 with computer players' : '') : null)))),
     net ? h('p', { class: 'muted small center' }, 'Either of you can pick. Both phones switch to the game.') : null,
   );
+}
+
+function soundToggle() {
+  const b = h('button', { class: 'level-box sound-toggle', 'aria-pressed': String(soundOn()) });
+  const draw = () => {
+    b.setAttribute('aria-pressed', String(soundOn()));
+    b.replaceChildren(h('span', { class: 'muted small' }, soundOn() ? '🔊 Sound effects' : '🔇 Sound effects'),
+      h('span', { class: `switch ${soundOn() ? 'on' : ''}` }, h('i')));
+  };
+  b.addEventListener('click', () => { setSound(!soundOn()); draw(); sfx('tap'); });
+  draw();
+  return b;
+}
+
+function levelPicker() {
+  const row = h('div', { class: 'levels', role: 'radiogroup', 'aria-label': 'Computer players' });
+  const draw = () => row.replaceChildren(...LEVELS.map((l) => h('button', {
+    class: `level ${myLevel() === l.id ? 'on' : ''}`, role: 'radio', 'aria-checked': String(myLevel() === l.id),
+    onclick: () => { store.set('level', l.id); draw(); },
+  }, l.label)));
+  draw();
+  return h('div', { class: 'level-box' }, h('span', { class: 'muted small' }, '🤖 Computer players'), row);
 }
 
 function confirmLeave() {
@@ -558,8 +594,17 @@ function GameScreen() {
   const board = h('div', { class: 'board' });
   game.render(board, v, { me, names, send: sendAction, canAct, local });
 
+  // Animate from the previous drawing of this same game, if that's what was on screen.
+  const screenKey = `${snap.gameId}`;
+  const before = S.screenKey === screenKey ? capture($app) : null;
+  const prev = S.prevView;
+  S.screenKey = screenKey;
+  S.prevView = { v, me, round: snap.round, gameId: snap.gameId };
+
   screen(
-    topbar(game.name, toLobby, h('span', { class: 'round' }, `Round ${snap.round}`)),
+    topbar(game.name, toLobby, h('span', { class: 'round' },
+      hasBots(game) && (snap.seats || 2) > (snap.humans || [0, 1]).length
+        ? `🤖 ${LEVELS.find((l) => l.id === snap.level)?.label || ''} · R${snap.round}` : `Round ${snap.round}`)),
     score,
     botScore,
     h('p', { class: `status ${over ? 'over' : canAct || local ? 'mine' : ''}` }, status),
@@ -568,7 +613,25 @@ function GameScreen() {
       h('button', { class: 'btn primary big', onclick: rematch }, 'Play again'),
       h('button', { class: 'btn ghost small', onclick: toLobby }, 'Choose another game')) : null,
   );
-  if (over && isWinner(v.winner, me) && !local) celebrate();
+  play($app, before);
+  const swept = $app.querySelector('.trick-wrap[data-winner]');
+  if (swept && swept.dataset.sig !== S.sweptSig) {
+    S.sweptSig = swept.dataset.sig;
+    const w = Number(swept.dataset.winner);
+    sweep([...swept.querySelectorAll('.pc')], $app.querySelector(w === me ? '.pc-hand' : `[data-o="seat-${w}"]`));
+  }
+
+  // Sounds and celebrations, once per change.
+  const fresh = !prev || prev.gameId !== snap.gameId || prev.round !== snap.round;
+  const roundKey = `${snap.gameId}:${snap.round}`;
+  if (over && S.endedKey !== roundKey) {
+    S.endedKey = roundKey;
+    const won = local ? (snap.humans || [0, 1]).some((x) => isWinner(v.winner, x)) : isWinner(v.winner, me);
+    if (won) { celebrate(); sfx('win'); } else if (v.winner !== 'draw') sfx('lose'); else sfx('tap');
+  } else if (!over && !fresh && prev) {
+    if (canAct && !(prev.v.turn === me && prev.me === me) && !local) sfx('turn');
+    else sfx('card');
+  }
 }
 
 function Curtain(name, onReady) {
@@ -581,16 +644,20 @@ function Curtain(name, onReady) {
 }
 
 function celebrate() {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const c = h('div', { class: 'confetti', 'aria-hidden': 'true' });
-  for (let i = 0; i < 24; i++) {
+  for (let i = 0; i < 40; i++) {
     const p = h('i');
     p.style.left = Math.random() * 100 + '%';
-    p.style.animationDelay = Math.random() * 0.4 + 's';
+    p.style.animationDelay = Math.random() * 0.5 + 's';
+    p.style.animationDuration = 1.4 + Math.random() * 1.2 + 's';
+    p.style.width = 6 + Math.random() * 8 + 'px';
+    if (i % 3 === 0) p.style.borderRadius = '50%';
     p.style.background = ['#ff6f61', '#1fb5a8', '#f4b400', '#8e5bd6'][i % 4];
     c.appendChild(p);
   }
   document.body.appendChild(c);
-  setTimeout(() => c.remove(), 2200);
+  setTimeout(() => c.remove(), 3400);
 }
 
 // ---------- boot ----------

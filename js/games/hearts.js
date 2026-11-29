@@ -4,6 +4,7 @@
 import {
   makeDeck, shuffle, followable, trickWinner,
   el, seatsEl, trickEl, handEl, scoreTable,
+  resetMemory, remember, unseen, isBoss, pickRandom,
 } from './cards.js';
 
 const TARGET = 50;
@@ -18,6 +19,7 @@ function deal(s, rng) {
   s.trick = [];
   s.lastTrick = null;
   s.broken = false;
+  resetMemory(s);
   s.first = true;
   s.passes = [null, null, null, null];
   s.received = null;
@@ -96,6 +98,89 @@ export function botPlay(s, seat) {
   return legal.slice().sort((a, b) => danger(b) - danger(a))[0];
 }
 
+function shuffleIds(hand, rng) {
+  return shuffle(hand.slice(), rng).slice(0, 3).map((c) => c.id);
+}
+
+// ----- hard computer player -----
+// Uses only cards already played, who is out of which suit, and its own hand.
+
+export function hardPass(hand) {
+  const pick = [];
+  const has = (id) => hand.some((c) => c.id === id);
+  const spades = hand.filter((c) => c.s === 'S');
+  const lowSpades = spades.filter((c) => c.r < 12).length;
+  // The queen and her escorts are only safe with plenty of low spades.
+  if (lowSpades < 4) for (const id of ['S12', 'S14', 'S13']) if (has(id)) pick.push(id);
+  // Try to empty a short minor suit, so we can dump points later.
+  for (const x of ['D', 'C']) {
+    const cs = hand.filter((c) => c.s === x && c.id !== 'C2');
+    if (cs.length && cs.length <= 3 - pick.length) pick.push(...cs.map((c) => c.id));
+  }
+  const rest = hand.filter((c) => !pick.includes(c.id))
+    .sort((a, b) => danger(b) - danger(a));
+  for (const c of rest) if (pick.length < 3) pick.push(c.id);
+  return pick.slice(0, 3);
+}
+
+export function hardPlay(s, seat) {
+  const legal = legalCards(s, seat);
+  if (legal.length === 1) return legal[0];
+  const hidden = unseen(s, seat);
+  const queenOut = !hidden.some((c) => c.id === 'S12') && !s.hands[seat].some((c) => c.id === 'S12');
+  const iHaveQueen = s.hands[seat].some((c) => c.id === 'S12');
+  const count = (x) => s.hands[seat].filter((c) => c.s === x).length;
+  const asc = (cs) => cs.slice().sort((a, b) => a.r - b.r);
+  const desc = (cs) => cs.slice().sort((a, b) => b.r - a.r);
+
+  if (!s.trick.length) {
+    // Lead spades below the queen to flush her out, if we don't hold her or her escorts.
+    if (!queenOut && !iHaveQueen) {
+      const lowS = legal.filter((c) => c.s === 'S' && c.r < 12);
+      const highS = s.hands[seat].some((c) => c.s === 'S' && c.r > 12);
+      if (lowS.length && !highS) return desc(lowS)[0];
+    }
+    // Otherwise lead a card that is likely to lose: the lowest card in a suit
+    // others still hold, from our shortest suit.
+    const scored = legal.filter((c) => !(c.s === 'S' && c.r >= 12 && !queenOut))
+      .map((c) => {
+        const lower = hidden.filter((h) => h.s === c.s && h.r < c.r).length;
+        const others = hidden.filter((h) => h.s === c.s).length;
+        return { c, risk: others ? lower / others : 1, len: count(c.s) };
+      })
+      .sort((a, b) => a.risk - b.risk || a.len - b.len || a.c.r - b.c.r);
+    return (scored[0] || { c: asc(legal)[0] }).c;
+  }
+
+  const led = s.trick[0].card.s;
+  const pts = s.trick.reduce((a, t) => a + points(t.card), 0);
+  const last = s.trick.length === 3;
+  if (legal[0].s === led) {
+    const top = Math.max(...s.trick.filter((t) => t.card.s === led).map((t) => t.card.r));
+    const under = legal.filter((c) => c.r < top);
+    if (under.length) return desc(under)[0];
+    // We must win this trick. Win it with our highest card if it's safe.
+    const notQueen = legal.filter((c) => c.id !== 'S12');
+    if (last) return desc(notQueen.length ? notQueen : legal)[0];
+    // Still others to play: if nobody behind us can still have points to dump, go high.
+    const behind = [1, 2, 3].slice(0, 3 - s.trick.length).map((k) => (seat + k) % 4);
+    const safe = !pts && behind.every((b) => !s.voids[b].includes(led));
+    if (safe && led !== 'S') return desc(notQueen.length ? notQueen : legal)[0];
+    return asc(notQueen.length ? notQueen : legal)[0];
+  }
+  // Can't follow: dump the worst card we have.
+  const q = legal.find((c) => c.id === 'S12');
+  if (q) return q;
+  if (!queenOut) {
+    const big = legal.filter((c) => c.s === 'S' && c.r > 12);
+    if (big.length) return desc(big)[0];
+  }
+  const hearts = legal.filter((c) => c.s === 'H');
+  if (hearts.length) return desc(hearts)[0];
+  // Highest card from our shortest suit, to empty it.
+  return legal.slice().sort((a, b) => count(a.s) - count(b.s) || b.r - a.r)[0];
+}
+
 export default {
   id: 'hearts',
   name: 'Hearts',
@@ -143,6 +228,7 @@ export default {
       const card = legalCards(s, seat).find((c) => c.id === a.id);
       if (!card) return { error: s.hands[seat].some((c) => c.id === a.id) ? 'You can\'t play that card now.' : 'You do not have that card.' };
       s.hands[seat] = s.hands[seat].filter((c) => c !== card);
+      remember(s, seat, card);
       if (card.s === 'H') s.broken = true;
       s.trick.push({ seat, card });
       if (s.trick.length < 4) { s.turn = (seat + 1) % 4; return { state: s }; }
@@ -158,7 +244,15 @@ export default {
     return { error: 'Unknown move.' };
   },
 
-  bot(s, seat) {
+  bot(s, seat, rng = Math.random, level = 'normal') {
+    if (level === 'easy') {
+      if (s.phase === 'pass') return { type: 'pass', ids: rng() < 0.5 ? botPass(s.hands[seat]) : shuffleIds(s.hands[seat], rng) };
+      return { type: 'play', id: (rng() < 0.6 ? pickRandom(legalCards(s, seat), rng) : botPlay(s, seat)).id };
+    }
+    if (level === 'hard') {
+      if (s.phase === 'pass') return { type: 'pass', ids: hardPass(s.hands[seat]) };
+      return { type: 'play', id: hardPlay(s, seat).id };
+    }
     if (s.phase === 'pass') return { type: 'pass', ids: botPass(s.hands[seat]) };
     return { type: 'play', id: botPlay(s, seat).id };
   },
@@ -199,7 +293,7 @@ export default {
     const table = el('div', 'tt-table');
     table.append(seatsEl(v, ctx, (s) => `${v.counts[s]} cards · ${v.taken[s]} pts`));
     if (v.trick.length) table.append(trickEl(v.trick, v, ctx));
-    else if (v.lastTrick) table.append(trickEl(v.lastTrick.cards, v, ctx, `${names[v.lastTrick.winner]} took the trick`));
+    else if (v.lastTrick) table.append(trickEl(v.lastTrick.cards, v, ctx, `${names[v.lastTrick.winner]} took the trick`, v.lastTrick.winner));
     else table.append(trickEl([], v, ctx, v.phase === 'pass' ? 'Passing cards' : ''));
     wrap.append(table);
 

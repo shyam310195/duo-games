@@ -18,6 +18,13 @@ Games so far:
 Every game also has a **Pass & play** mode on a single phone. The computer
 players run on the host phone, so nobody can peek at anyone else's cards.
 
+Pick how strong the computer players are in the game menu: **Easy**,
+**Normal** or **Hard**. Hard players remember which cards have been played and
+who has run out of a suit; like you, they never see anyone else's hand.
+In computer-only test games (`tests/levels.test.js`), Hard beats Normal about 70% of the time in Spades
+and about 57% in Rummy. In Hearts it wins nearly half the time against three
+Normal players, where a quarter would be an even share.
+
 ## 1. Put it online (once, free)
 
 The app is plain HTML/JS with no build step, hosted for free on GitHub Pages.
@@ -95,7 +102,7 @@ the moon" and everyone else gets 26 instead. When someone reaches 50 the game
 ends and the lowest score wins.
 
 **Rummy.** 10 cards each with two players, 7 with three or four. On your turn
-draw from the deck or take the top discard. Put down sets (3 or 4 of the same
+draw from the deck or take the top discard. If the deck runs out three times without anyone going out, the hand ends and whoever has the fewest points left in hand wins. Put down sets (3 or 4 of the same
 rank) or runs (3+ in a row in one suit; ace is low), add single cards to any
 meld on the table, then discard one card. You can't discard a card you just
 picked up from the pile. The first player with no cards left wins.
