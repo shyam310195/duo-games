@@ -1,0 +1,544 @@
+import { GAMES, getGame } from './games/index.js';
+import { Match } from './match.js';
+import { Peer } from './net/peer.js';
+import { drawQR, scanQR } from './net/qr.js';
+
+// ---------- tiny DOM helpers ----------
+const $app = document.getElementById('app');
+
+function h(tag, props = {}, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (v == null || v === false) continue;
+    if (k === 'class') e.className = v;
+    else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else if (k === 'text') e.textContent = v;
+    else e.setAttribute(k, v === true ? '' : v);
+  }
+  for (const kid of kids.flat()) {
+    if (kid == null || kid === false) continue;
+    e.appendChild(typeof kid === 'string' ? document.createTextNode(kid) : kid);
+  }
+  return e;
+}
+
+let cleanup = [];
+function screen(...kids) {
+  cleanup.forEach((fn) => { try { fn(); } catch {} });
+  cleanup = [];
+  $app.replaceChildren(...kids.filter(Boolean));
+  window.scrollTo(0, 0);
+}
+
+let toastTimer;
+function toast(msg) {
+  let t = document.getElementById('toast');
+  if (!t) { t = h('div', { id: 'toast', role: 'status' }); document.body.appendChild(t); }
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 2600);
+}
+
+const store = {
+  get(k, d) { try { return JSON.parse(localStorage.getItem('duo.' + k)) ?? d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('duo.' + k, JSON.stringify(v)); } catch {} },
+};
+
+const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const isIOS = () => /iP(hone|ad|od)/.test(navigator.userAgent) ||
+  (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
+// Keep the screen awake during play so the connection is not dropped.
+let wakeLock = null;
+async function keepAwake(on) {
+  try {
+    if (on && 'wakeLock' in navigator && !wakeLock && document.visibilityState === 'visible') {
+      wakeLock = await navigator.wakeLock.request('screen');
+      wakeLock.addEventListener('release', () => { wakeLock = null; });
+    } else if (!on && wakeLock) {
+      await wakeLock.release();
+      wakeLock = null;
+    }
+  } catch {}
+}
+document.addEventListener('visibilitychange', () => { if (S.mode !== 'none') keepAwake(true); });
+
+// ---------- app state ----------
+// mode: 'none' | 'local' | 'host' | 'guest'
+const S = {
+  mode: 'none',
+  peer: null,
+  names: ['Player 1', 'Player 2'],
+  me: 0,
+  match: null,      // local + host
+  snap: null,       // guest: last snapshot from host
+  revealedFor: null, // local secret games: whose hand is on screen
+};
+
+function myName() { return store.get('name', '') || 'Me'; }
+
+function resetSession() {
+  if (S.peer) { S.peer.close(); S.peer = null; }
+  Object.assign(S, { mode: 'none', match: null, snap: null, me: 0, revealedFor: null });
+  keepAwake(false);
+}
+
+// ---------- home ----------
+function Home() {
+  resetSession();
+  const name = h('input', {
+    class: 'input', id: 'name', placeholder: 'Your name', maxlength: 16, autocomplete: 'off',
+    value: store.get('name', ''),
+    oninput: (e) => store.set('name', e.target.value.trim()),
+  });
+  const tip = isIOS() && !isStandalone()
+    ? h('p', { class: 'tip' }, 'Tip: tap the Share button, then ', h('b', {}, 'Add to Home Screen'),
+      ' to install. It then works with no internet.')
+    : null;
+
+  screen(
+    h('header', { class: 'hero' },
+      h('img', { class: 'logo', src: 'icons/icon.svg', alt: '' }),
+      h('h1', {}, 'Duo Games'),
+      h('p', { class: 'muted' }, 'Two players. No internet, no accounts.')),
+    h('label', { class: 'field' }, h('span', {}, 'Your name'), name),
+    h('div', { class: 'stack' },
+      h('button', { class: 'btn primary big', onclick: TwoPhones },
+        h('span', { class: 'btn-icon' }, '📲'), h('span', {}, 'Play on two phones')),
+      h('button', { class: 'btn big', onclick: LocalSetup },
+        h('span', { class: 'btn-icon' }, '🤝'), h('span', {}, 'Pass & play on this phone'))),
+    tip,
+    h('button', { class: 'btn ghost small', onclick: Help }, 'How does connecting work?'),
+  );
+}
+
+function TwoPhones() {
+  screen(
+    topbar('Two phones', Home),
+    h('p', { class: 'lead' }, 'Both phones need to be on the same Wi-Fi, or one phone turns on ',
+      h('b', {}, 'Personal Hotspot'), ' and the other joins it. No internet is needed.'),
+    h('div', { class: 'stack' },
+      h('button', { class: 'btn primary big', onclick: HostStart },
+        h('span', { class: 'btn-icon' }, '①'), h('span', {}, 'Host a game', h('small', {}, 'Shows a code first'))),
+      h('button', { class: 'btn big', onclick: JoinStart },
+        h('span', { class: 'btn-icon' }, '②'), h('span', {}, 'Join a game', h('small', {}, 'Scans the host\'s code')))),
+    h('p', { class: 'muted small' }, 'One person hosts, the other joins. It doesn\'t matter who.'),
+  );
+}
+
+function Help() {
+  screen(
+    topbar('How it works', Home),
+    h('ol', { class: 'steps' },
+      h('li', {}, 'Put both phones on the same Wi-Fi. No Wi-Fi? Turn on Personal Hotspot on one iPhone (Settings → Personal Hotspot) and join it from the other. Mobile data is not used.'),
+      h('li', {}, 'On one phone tap ', h('b', {}, 'Host a game'), '. A QR code appears.'),
+      h('li', {}, 'On the other phone tap ', h('b', {}, 'Join a game'), ' and point the camera at that code. A reply code appears.'),
+      h('li', {}, 'On the host phone tap ', h('b', {}, 'Scan reply'), ' and scan the reply code. You\'re connected.'),
+      h('li', {}, 'Keep the app open on both phones while you play. If a phone locks or switches apps, the link drops and you pair again (takes a few seconds).')),
+    h('p', { class: 'muted small' }, 'The phones talk directly to each other with WebRTC. Nothing goes through a server. ' +
+      'If the camera can\'t be used, each step has a "Paste code" option so you can copy the code across instead.'),
+  );
+}
+
+function topbar(title, back, right) {
+  return h('div', { class: 'topbar' },
+    back ? h('button', { class: 'icon-btn', 'aria-label': 'Back', onclick: back }, '‹') : h('span'),
+    h('h2', {}, title),
+    right || h('span'));
+}
+
+// ---------- pairing ----------
+function codeBox(code, caption) {
+  const canvas = h('canvas', { class: 'qr', 'aria-label': 'QR code' });
+  try { drawQR(canvas, code); } catch (e) { console.error(e); }
+  const copy = h('button', {
+    class: 'btn ghost small',
+    onclick: async () => {
+      try { await navigator.clipboard.writeText(code); toast('Code copied'); }
+      catch { prompt('Copy this code:', code); }
+    },
+  }, 'Copy code instead');
+  return h('div', { class: 'codebox' }, h('p', { class: 'caption' }, caption), canvas, copy);
+}
+
+// Opens a camera scanner with a paste fallback. Calls onCode(text) once.
+function scannerBox(prefix, onCode) {
+  const video = h('video', { class: 'cam', playsinline: true, muted: true, autoplay: true });
+  const msg = h('p', { class: 'muted small center' }, 'Starting camera…');
+  let scan = null;
+  let done = false;
+  const finish = (text) => {
+    if (done) return;
+    done = true;
+    scan && scan.stop();
+    onCode(text.trim());
+  };
+  const start = () => {
+    scan = scanQR(video, (t) => t.startsWith(prefix));
+    msg.textContent = 'Point the camera at the code on the other phone.';
+    scan.result.then(finish).catch((e) => {
+      if (e.message === 'cancelled') return;
+      msg.textContent = e.name === 'NotAllowedError'
+        ? 'Camera permission was refused. Allow camera access in Settings, or paste the code below.'
+        : (e.message || 'Camera could not start.') + ' You can paste the code below.';
+    });
+  };
+  cleanup.push(() => scan && scan.stop());
+
+  const area = h('textarea', { class: 'input code-input', rows: 3, placeholder: 'Paste code here' });
+  const paste = h('details', { class: 'paste' },
+    h('summary', {}, 'Paste code'),
+    area,
+    h('button', {
+      class: 'btn small', onclick: () => {
+        const v = area.value.trim();
+        if (!v.startsWith(prefix)) return toast('That code is not the right one for this step.');
+        finish(v);
+      },
+    }, 'Use code'));
+
+  setTimeout(() => { if (!done) start(); }, 0);
+  const box = h('div', { class: 'scanner' }, h('div', { class: 'cam-wrap' }, video, h('div', { class: 'cam-frame' })), msg, paste);
+  box.stop = () => { done = true; scan && scan.stop(); };
+  return box;
+}
+
+function wirePeer(peer) {
+  peer.addEventListener('lost', () => {
+    if (S.peer !== peer) return;
+    S.peer = null;
+    showLost('The connection to the other phone was lost.');
+  });
+  peer.addEventListener('message', (e) => {
+    if (S.peer !== peer) return;
+    (S.mode === 'host' ? onHostMessage : onGuestMessage)(e.detail);
+  });
+}
+
+function showLost(text) {
+  keepAwake(false);
+  document.querySelector('.sheet.lost')?.remove();
+  const sheet = h('div', { class: 'sheet lost' },
+    h('div', { class: 'sheet-box' },
+      h('h3', {}, 'Disconnected'),
+      h('p', {}, text),
+      h('p', { class: 'muted small' }, 'This happens if a phone locks, switches apps, or leaves the Wi-Fi. Pair again to keep playing.'),
+      h('button', { class: 'btn primary', onclick: () => { sheet.remove(); TwoPhones(); } }, 'Pair again'),
+      h('button', { class: 'btn ghost small', onclick: () => { sheet.remove(); Home(); } }, 'Home')));
+  document.body.appendChild(sheet);
+}
+
+async function HostStart() {
+  resetSession();
+  const peer = new Peer('host');
+  S.peer = peer; S.mode = 'host'; S.me = 0;
+  S.names = [myName(), 'Guest'];
+  wirePeer(peer);
+  const body = h('div', { class: 'pair' }, h('div', { class: 'spinner' }), h('p', { class: 'center muted' }, 'Making a code… If asked, allow the camera. You\'ll use it to scan your partner\'s reply.'));
+  screen(topbar('Host', TwoPhones), stepper(1), body);
+
+  peer.addEventListener('open', () => {
+    peer.send({ t: 'hello', name: myName() });
+  }, { once: true });
+
+  // Safari hides the phone's local IP address from WebRTC until the page has
+  // camera access. We need the camera anyway (to scan the reply), so ask now:
+  // a code with the real IP connects more reliably than an anonymised one.
+  const cam = await navigator.mediaDevices?.getUserMedia({ video: true }).catch(() => null);
+  let code;
+  try { code = await peer.createOffer(); }
+  catch (e) { body.replaceChildren(h('p', { class: 'error' }, 'Could not start: ' + e.message)); return; }
+  finally { cam?.getTracks().forEach((t) => t.stop()); }
+  if (S.peer !== peer) return;
+
+  let scanner = null;
+  const showScanner = () => {
+    body.replaceChildren(
+      h('p', { class: 'caption' }, 'Now scan the reply code on your partner\'s phone.'),
+      scanner = scannerBox('DG', async (reply) => {
+        body.replaceChildren(h('div', { class: 'spinner' }), h('p', { class: 'center muted' }, 'Connecting…'));
+        try { await peer.acceptAnswer(reply); }
+        catch (e) { toast(e.message); return showScanner(); }
+        connectTimeout(peer, body, showScanner);
+      }),
+      h('button', { class: 'btn ghost small', onclick: showCode }, '‹ Show my code again'));
+    $app.querySelector('.stepper')?.replaceWith(stepper(3));
+  };
+  const showCode = () => {
+    scanner?.stop();
+    body.replaceChildren(
+      codeBox(code, 'On the other phone, tap Join a game and scan this code.'),
+      h('button', { class: 'btn primary', onclick: showScanner }, 'They scanned it → Scan reply'));
+    $app.querySelector('.stepper')?.replaceWith(stepper(1));
+  };
+  showCode();
+}
+
+function connectTimeout(peer, body, retry) {
+  const timer = setTimeout(() => {
+    if (S.peer !== peer || peer.open) return;
+    body.replaceChildren(
+      h('p', { class: 'error' }, 'The phones could not reach each other.'),
+      h('ul', { class: 'small' },
+        h('li', {}, 'Check both phones are on the same Wi-Fi or hotspot.'),
+        h('li', {}, 'Some public or hotel Wi-Fi blocks phones from talking. Use Personal Hotspot instead.'),
+        h('li', {}, 'Codes work once. Start again on both phones if needed.')),
+      h('button', { class: 'btn primary', onclick: TwoPhones }, 'Start again'));
+  }, 15000);
+  cleanup.push(() => clearTimeout(timer));
+}
+
+function JoinStart() {
+  resetSession();
+  const peer = new Peer('guest');
+  S.peer = peer; S.mode = 'guest'; S.me = 1;
+  S.names = ['Host', myName()];
+  wirePeer(peer);
+  const body = h('div', { class: 'pair' });
+  screen(topbar('Join', TwoPhones), stepper(2), body);
+
+  peer.addEventListener('open', () => {
+    peer.send({ t: 'hello', name: myName() });
+  }, { once: true });
+
+  const scan = () => body.replaceChildren(
+    h('p', { class: 'caption' }, 'Scan the code on the host\'s phone.'),
+    scannerBox('DG', async (offer) => {
+      body.replaceChildren(h('div', { class: 'spinner' }), h('p', { class: 'center muted' }, 'Making a reply code…'));
+      let reply;
+      try { reply = await peer.acceptOffer(offer); }
+      catch (e) { toast(e.message); return scan(); }
+      if (S.peer !== peer) return;
+      body.replaceChildren(
+        codeBox(reply, 'Now the host taps Scan reply and scans this code.'),
+        h('p', { class: 'center muted small' }, h('span', { class: 'dot-pulse' }), ' Waiting for the host…'));
+      $app.querySelector('.stepper')?.replaceWith(stepper(3));
+      connectTimeout(peer, body, scan);
+    }));
+  scan();
+}
+
+function stepper(n) {
+  const labels = ['Host shows code', 'Guest scans & replies', 'Host scans reply'];
+  return h('ol', { class: 'stepper' }, labels.map((l, i) =>
+    h('li', { class: i + 1 < n ? 'done' : i + 1 === n ? 'now' : '' }, l)));
+}
+
+// ---------- network protocol ----------
+// host -> guest: hello{name} | game{snap,names} | lobby | error{msg} | bye
+// guest -> host: hello{name} | pick{gameId} | action{a} | rematch | lobby | bye
+function onHostMessage(m) {
+  switch (m.t) {
+    case 'hello':
+      S.names[1] = m.name || 'Guest';
+      toast(`Connected to ${S.names[1]}`);
+      keepAwake(true);
+      if (S.match) pushGame(); else Lobby();
+      break;
+    case 'pick': startGame(m.gameId); break;
+    case 'action': {
+      if (!S.match) return;
+      const err = S.match.act(1, m.a);
+      if (err) S.peer.send({ t: 'error', msg: err });
+      else pushGame();
+      break;
+    }
+    case 'rematch': if (S.match && !S.match.rematch()) pushGame(); break;
+    case 'lobby': toLobby(); break;
+    case 'bye': S.peer?.close(); S.peer = null; showLost(`${S.names[1]} left the game.`); break;
+  }
+}
+
+function onGuestMessage(m) {
+  switch (m.t) {
+    case 'hello':
+      S.names[0] = m.name || 'Host';
+      toast(`Connected to ${S.names[0]}`);
+      keepAwake(true);
+      Lobby();
+      break;
+    case 'game':
+      S.names = [m.names[0], S.names[1]];
+      S.snap = m.snap;
+      GameScreen();
+      break;
+    case 'lobby': S.snap = null; Lobby(); break;
+    case 'error': toast(m.msg); break;
+    case 'bye': S.peer?.close(); S.peer = null; showLost(`${S.names[0]} left the game.`); break;
+  }
+}
+
+// Host: send the guest their view, redraw ours.
+function pushGame() {
+  S.peer?.send({ t: 'game', snap: S.match.snapshot(1), names: S.names });
+  GameScreen();
+}
+
+function startGame(id) {
+  const game = getGame(id);
+  if (!game) return;
+  if (S.mode === 'guest') return S.peer.send({ t: 'pick', gameId: id });
+  S.match = new Match(game);
+  S.revealedFor = null;
+  if (S.mode === 'host') pushGame(); else GameScreen();
+}
+
+function toLobby() {
+  if (S.mode === 'guest') return S.peer?.send({ t: 'lobby' });
+  S.match = null;
+  if (S.mode === 'host') S.peer?.send({ t: 'lobby' });
+  Lobby();
+}
+
+// ---------- local (pass & play) ----------
+function LocalSetup() {
+  resetSession();
+  const saved = store.get('localNames', ['', '']);
+  const a = h('input', { class: 'input', maxlength: 16, placeholder: 'Player 1', value: saved[0] || store.get('name', '') });
+  const b = h('input', { class: 'input', maxlength: 16, placeholder: 'Player 2', value: saved[1] });
+  const go = () => {
+    const names = [a.value.trim(), b.value.trim()];
+    store.set('localNames', names);
+    S.mode = 'local';
+    S.names = [names[0] || 'Player 1', names[1] || 'Player 2'];
+    keepAwake(true);
+    Lobby();
+  };
+  screen(
+    topbar('Pass & play', Home),
+    h('p', { class: 'lead' }, 'One phone, passed between you. Card hands are hidden until the right person taps.'),
+    h('label', { class: 'field' }, h('span', {}, 'Player 1'), a),
+    h('label', { class: 'field' }, h('span', {}, 'Player 2'), b),
+    h('button', { class: 'btn primary big', onclick: go }, 'Choose a game'));
+}
+
+// ---------- lobby ----------
+function Lobby() {
+  document.querySelector('.sheet.lost')?.remove();
+  const net = S.mode !== 'local';
+  const leave = () => {
+    if (net && !confirmLeave()) return;
+    Home();
+  };
+  const partner = net ? S.names[1 - S.me] : null;
+  screen(
+    topbar(net ? 'Connected' : 'Pass & play', leave),
+    net
+      ? h('p', { class: 'pill ok' }, h('span', { class: 'dot' }), ` Playing with ${partner}`)
+      : h('p', { class: 'pill' }, `${S.names[0]} vs ${S.names[1]}`),
+    h('h3', { class: 'section' }, 'Pick a game'),
+    h('div', { class: 'games' }, GAMES.map((g) =>
+      h('button', { class: 'game-tile', onclick: () => startGame(g.id) },
+        h('span', { class: 'game-icon' }, g.icon),
+        h('span', { class: 'game-text' }, h('b', {}, g.name), h('small', {}, g.blurb))))),
+    net ? h('p', { class: 'muted small center' }, 'Either of you can pick. Both phones switch to the game.') : null,
+  );
+}
+
+function confirmLeave() {
+  return window.confirm('Leave and disconnect from the other phone?');
+}
+
+// ---------- game screen ----------
+function current() {
+  if (S.mode === 'guest') return { snap: S.snap, me: 1 };
+  const m = S.match;
+  if (S.mode === 'host') return { snap: m.snapshot(0), me: 0 };
+  // local: show the board from the point of view of whoever's turn it is
+  const game = m.game;
+  const me = game.secret && m.state.winner !== null && S.revealedFor !== null ? S.revealedFor : m.state.turn;
+  return { snap: m.snapshot(me), me };
+}
+
+function sendAction(a) {
+  if (S.mode === 'guest') return S.peer.send({ t: 'action', a });
+  const actor = S.mode === 'host' ? 0 : S.match.state.turn;
+  const err = S.match.act(actor, a);
+  if (err) return toast(err);
+  if (S.mode === 'host') pushGame(); else GameScreen();
+}
+
+function rematch() {
+  if (S.mode === 'guest') return S.peer.send({ t: 'rematch' });
+  const err = S.match.rematch();
+  if (err) return toast(err);
+  S.revealedFor = null;
+  if (S.mode === 'host') pushGame(); else GameScreen();
+}
+
+function GameScreen() {
+  const { snap, me } = current();
+  if (!snap) return Lobby();
+  const game = getGame(snap.gameId);
+  const v = snap.view;
+  const local = S.mode === 'local';
+  const over = v.winner !== null;
+
+  // Pass & play with hidden cards: cover the screen until the next player is ready.
+  if (local && game.secret && !over && S.revealedFor !== v.turn) {
+    return Curtain(S.names[v.turn], () => { S.revealedFor = v.turn; GameScreen(); });
+  }
+  if (local && over && S.revealedFor === null) S.revealedFor = me;
+
+  let status = game.status(v, me, S.names);
+  if (local) {
+    status = over
+      ? (v.winner === 'draw' ? "It's a draw!" : `${S.names[v.winner]} wins! 🎉`)
+      : `${S.names[v.turn]} · ${status}`;
+  }
+  const canAct = !over && v.turn === me;
+
+  const label = (p) => (!local && p === me ? 'You' : S.names[p]);
+  const score = h('div', { class: 'score' },
+    h('span', { class: `who p0 ${v.turn === 0 && !over ? 'active' : ''}` }, label(0)),
+    h('b', {}, `${snap.scores[0]} – ${snap.scores[1]}`),
+    h('span', { class: `who p1 ${v.turn === 1 && !over ? 'active' : ''}` }, label(1)));
+
+  const board = h('div', { class: 'board' });
+  game.render(board, v, { me, names: S.names, send: sendAction, canAct, local });
+
+  screen(
+    topbar(game.name, toLobby, h('span', { class: 'round' }, `Round ${snap.round}`)),
+    score,
+    h('p', { class: `status ${over ? 'over' : canAct || local ? 'mine' : ''}` }, status),
+    board,
+    over ? h('div', { class: 'stack' },
+      h('button', { class: 'btn primary big', onclick: rematch }, 'Play again'),
+      h('button', { class: 'btn ghost small', onclick: toLobby }, 'Choose another game')) : null,
+  );
+  if (over && v.winner === me && !local) celebrate();
+}
+
+function Curtain(name, onReady) {
+  screen(h('div', { class: 'curtain' },
+    h('div', { class: 'curtain-icon' }, '🙈'),
+    h('h2', {}, `Pass to ${name}`),
+    h('p', { class: 'muted' }, 'No peeking! Tap when only you can see the screen.'),
+    h('button', { class: 'btn primary big', onclick: onReady }, `I'm ${name}, show my cards`),
+    h('button', { class: 'btn ghost small', onclick: toLobby }, 'Back to games')));
+}
+
+function celebrate() {
+  const c = h('div', { class: 'confetti', 'aria-hidden': 'true' });
+  for (let i = 0; i < 24; i++) {
+    const p = h('i');
+    p.style.left = Math.random() * 100 + '%';
+    p.style.animationDelay = Math.random() * 0.4 + 's';
+    p.style.background = ['#ff6f61', '#1fb5a8', '#f4b400', '#8e5bd6'][i % 4];
+    c.appendChild(p);
+  }
+  document.body.appendChild(c);
+  setTimeout(() => c.remove(), 2200);
+}
+
+// ---------- boot ----------
+if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+  navigator.serviceWorker.register('./sw.js').catch((e) => console.warn('SW failed', e));
+}
+window.addEventListener('pagehide', () => S.peer?.close());
+
+// Exposed for automated tests only.
+window.__duo = { S };
+
+Home();
