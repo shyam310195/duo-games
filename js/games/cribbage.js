@@ -3,7 +3,7 @@
 // to 31 and scoring 15s, 31s, pairs and runs as you go. Then each hand (and the
 // crib) is counted with the starter. First to 121 wins.
 import { makeDeck, shuffle, el, cardEl, rankText, SUIT_SYM } from './cards.js';
-import { headEl, tagEl, tableEl, backsEl, bigHandEl, selector, button } from './table.js';
+import { headEl, tagEl, tableEl, backsEl, bigHandEl, selector, button } from './cardtable.js';
 import { recall, keep, blend } from '../ai/memory.js';
 import { VERSUS } from '../ai/setups.js';
 

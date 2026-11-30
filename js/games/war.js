@@ -5,7 +5,7 @@
 // Higher takes both; ties carry the cards over to the next battle. After all
 // 26 battles, whoever captured more cards wins. Here the computer can think.
 import { makeDeck, shuffle, el, cardEl, rankText, SUIT_SYM } from './cards.js';
-import { headEl, tagEl, tableEl, backsEl, bigHandEl, button } from './table.js';
+import { headEl, tagEl, tableEl, backsEl, bigHandEl, button } from './cardtable.js';
 import { recall, keep } from '../ai/memory.js';
 
 const HAND = 5;

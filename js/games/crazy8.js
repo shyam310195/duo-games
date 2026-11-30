@@ -2,7 +2,7 @@
 // rank. Eights are wild: play one any time and name the next suit. Can't play?
 // Draw until you can (if the deck runs out, pass). First to empty their hand wins.
 import { makeDeck, shuffle, el, cardEl, rankText, SUIT_SYM, SUIT_NAME } from './cards.js';
-import { headEl, tagEl, tableEl, backsEl, bigHandEl, pilesEl, button } from './table.js';
+import { headEl, tagEl, tableEl, backsEl, bigHandEl, pilesEl, button } from './cardtable.js';
 import { recall, keep, blend } from '../ai/memory.js';
 import { VERSUS } from '../ai/setups.js';
 

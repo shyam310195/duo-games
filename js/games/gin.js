@@ -5,7 +5,7 @@
 // other player then adds cards to your melds. If they end up with as little
 // deadwood as you, they undercut you (+25 to them). First to 100 wins.
 import { makeDeck, shuffle, el, cardEl, scoreTable, rankText, SUIT_SYM } from './cards.js';
-import { headEl, tagEl, tableEl, backsEl, bigHandEl, pilesEl, selector, button } from './table.js';
+import { headEl, tagEl, tableEl, backsEl, bigHandEl, pilesEl, selector, button } from './cardtable.js';
 import { recall, keep, blend } from '../ai/memory.js';
 import { VERSUS } from '../ai/setups.js';
 

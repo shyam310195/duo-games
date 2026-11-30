@@ -3,7 +3,7 @@
 // When nobody can play, two new centre cards are turned from the side piles.
 // First to get rid of all their cards wins.
 import { makeDeck, shuffle, el, cardEl } from './cards.js';
-import { headEl, tagEl, tableEl, backsEl, bigHandEl } from './table.js';
+import { headEl, tagEl, tableEl, backsEl, bigHandEl } from './cardtable.js';
 import { recall, keep, blend } from '../ai/memory.js';
 
 const HAND = 5;
