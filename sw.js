@@ -6,6 +6,7 @@ const FILES = [
   './index.html',
   './manifest.webmanifest',
   './css/app.css',
+  './css/games.css',
   './js/app.js',
   './js/match.js',
   './js/anim.js',
@@ -14,6 +15,25 @@ const FILES = [
   './js/net/signal.js',
   './js/net/qr.js',
   './js/games/index.js',
+  './js/games/cardtable.js',
+  './js/games/ultimate.js',
+  './js/games/gomoku.js',
+  './js/games/connect4.js',
+  './js/games/reversi.js',
+  './js/games/dots.js',
+  './js/games/mancala.js',
+  './js/games/battleship.js',
+  './js/games/gin.js',
+  './js/games/crazy8.js',
+  './js/games/cribbage.js',
+  './js/games/war.js',
+  './js/games/speed.js',
+  './js/ai/memory.js',
+  './js/ai/book.js',
+  './js/ai/search.js',
+  './js/ai/setups.js',
+  './js/ai/cardsuper.js',
+  './js/ai/spectrabot.js',
   './js/games/tictactoe.js',
   './js/games/spectra.js',
   './js/games/cards.js',
@@ -28,14 +48,19 @@ const FILES = [
   './icons/icon-512.png',
 ];
 
+// Bumped with the board games and newer card games (kept separate from
+// VERSION so it merges cleanly with other changes).
+const GAMES_BUILD = 'g1';
+const CACHE = VERSION + GAMES_BUILD;
+
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== VERSION).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim()),
   );
 });
@@ -45,7 +70,7 @@ self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
   e.respondWith(
-    caches.open(VERSION).then(async (cache) => {
+    caches.open(CACHE).then(async (cache) => {
       const hit = await cache.match(req, { ignoreSearch: true });
       const fresh = fetch(req)
         .then((res) => { if (res.ok) cache.put(req, res.clone()); return res; })

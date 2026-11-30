@@ -7,7 +7,7 @@ export const DUO = { id: 'duo', seats: 2, humans: [0, 1] };
 export class Match {
   constructor(game, setup = null, rng = Math.random, level = 'normal') {
     this.game = game;
-    this.level = level; // computer players: 'easy' | 'normal' | 'hard'
+    this.level = level; // computer players: 'easy' | 'normal' | 'hard' | 'superhard'
     this.setup = setup || (game.setups && game.setups[0]) || DUO;
     this.rng = rng;
     this.scores = [0, 0];
@@ -19,6 +19,8 @@ export class Match {
   }
 
   get humans() { return this.setup.humans; }
+  // Both people share one seat, teamed up against the computer.
+  get team() { return this.humans[0] === this.humans[1]; }
   isBot(seat) { return !this.humans.includes(seat); }
 
   _newRound() {
@@ -36,9 +38,15 @@ export class Match {
   act(seat, action) {
     const res = this.game.act(this.state, seat, action || {}, this.rng);
     if (res.error) return res.error;
+    const prev = this.state;
     this.state = res.state;
+    // Games may watch every move and learn from finished rounds (stored on
+    // this phone; see js/ai/memory.js). Learning must never break a game.
+    const info = { setup: this.setup, level: this.level };
+    if (this.game.observe) try { this.game.observe(prev, this.state, info); } catch (e) { console.warn(e); }
     if (this.state.winner !== null && !this.counted) {
       this.counted = true;
+      if (this.game.learn) try { this.game.learn(this.state, info); } catch (e) { console.warn(e); }
       if (this.state.winner === 'draw') this.draws++;
       else {
         let any = false;
@@ -54,10 +62,13 @@ export class Match {
     return this.state.winner === null && this.isBot(this.state.turn) && typeof this.game.bot === 'function';
   }
 
+  // Returns false if the computer had nothing to do yet (real-time games).
   botStep() {
     if (!this.botTurn()) return false;
     const seat = this.state.turn;
-    const err = this.act(seat, this.game.bot(this.state, seat, this.rng, this.level));
+    const a = this.game.bot(this.state, seat, this.rng, this.level);
+    if (a == null) return false;
+    const err = this.act(seat, a);
     if (err) throw new Error(`${this.game.id} bot at seat ${seat}: ${err}`);
     return true;
   }
@@ -82,6 +93,7 @@ export class Match {
       scores: this.scores.slice(),
       draws: this.draws,
       botWins: this.botWins,
+      team: this.team,
       round: this.round,
     };
   }

@@ -7,23 +7,59 @@ network, and you pair them by scanning QR codes.
 
 Games so far:
 
-- **Tic-Tac-Toe**: three in a row.
-- **Spectra**: an original colour-and-number card game. Match the top card by
-  colour or symbol; first to empty their hand wins. Rules are below.
-- **Spades** (4 seats, you two + 2 computers): play as **Partners** (you two
-  against two computers) or **Rivals** (each of you teamed with a computer).
-- **Hearts** (4 seats, you two + 2 computers, everyone for themselves).
-- **Rummy**: just you two, or add 1 or 2 computers.
+- **Board games**: Tic-Tac-Toe, **Ultimate Tic-Tac-Toe**, **Five in a Row**,
+  **Connect Four**, **Reversi**, **Dots and Boxes**, **Mancala** and **Battleship**.
+- **Card games**: **Spectra** (an original colour-and-number game, rules
+  below), **Spades**, **Hearts**, **Rummy**, **Gin Rummy**, **Crazy Eights**,
+  **Cribbage**, **War** (classic, or Tactical where you pick your card) and
+  **Speed** (no turns, just be quick).
 
-Every game also has a **Pass & play** mode on a single phone. The computer
-players run on the host phone, so nobody can peek at anyone else's cards.
+Every two-player game can be played **against each other** or **as a team
+against the computer** (both phones control the same side). Spades, Hearts and
+Rummy add computer players to fill the table. Every game also has a
+**Pass & play** mode on a single phone; Speed has a face-to-face mode for one
+phone. The computer players run on the host phone, so nobody can peek at
+anyone else's cards.
 
-Pick how strong the computer players are in the game menu: **Easy**,
-**Normal** or **Hard**. Hard players remember which cards have been played and
-who has run out of a suit; like you, they never see anyone else's hand.
-In computer-only test games (`tests/levels.test.js`), Hard beats Normal about 70% of the time in Spades
-and about 57% in Rummy. In Hearts it wins nearly half the time against three
-Normal players, where a quarter would be an even share.
+### Computer levels
+
+Pick how strong the computer is in the game menu: **Easy**, **Normal**,
+**Hard** or **Super hard**. No level ever looks at cards it couldn't see; tests
+check that by shuffling the hidden cards and making sure the move doesn't change.
+
+**Super hard** plays real strategy and learns:
+
+- *Board games* search many moves ahead (alpha-beta search with a time limit)
+  and know classic play: the centre column and odd/even threats in Connect Four,
+  corners, stable edges, mobility and an exact endgame in Reversi, the
+  long-chain rule and double-dealing in Dots and Boxes, the "3 then 6" opening
+  in Mancala, forced wins by fours and threes in Five in a Row, and trap-setting
+  perfect play in Tic-Tac-Toe.
+- *Card games* count cards and read what the other player has shown. In Spades
+  and Hearts it imagines the unseen cards dealt many ways, plays each deal out,
+  and picks the card that does best on average.
+- *It learns from every finished match on the phone*, stored on the device
+  (works offline): which moves from which positions won before (board games),
+  where people here hide their ships and where they fire first (Battleship),
+  how fast people here play (Speed), how they pick cards (Tactical War), how
+  often they pair in pegging (Cribbage), whether they name the suit they hold
+  (Crazy Eights), how low they get before a hand ends (Gin), whether they build
+  sets or runs (Rummy), how often they shoot the moon (Hearts), and how far its
+  own Spades bids tend to be off. Clearing the website data for the app in
+  Safari settings makes it forget.
+
+In computer-only test games, Super hard against Hard won 29 of 40 at Dots and
+Boxes, 17 of 20 at Ultimate Tic-Tac-Toe, 9 of 12 at Reversi and Mancala, 12 of 20 at
+Connect Four (2 drawn), about two thirds at Tactical War, and 56% at Gin Rummy; in Hearts it
+takes about 1.7 fewer points a hand. In Cribbage, Crazy Eights, Rummy, Spectra
+and Battleship it is about even with Hard against another computer: there its
+edge comes from learning how people play.
+
+Hard players in Spades, Hearts and Rummy remember which cards have been played
+and who has run out of a suit. In computer-only test games (`tests/levels.test.js`),
+Hard beats Normal about 70% of the time in Spades and about 57% in Rummy. In
+Hearts it wins nearly half the time against three Normal players, where a
+quarter would be an even share.
 
 ## 1. Put it online (once, free)
 
@@ -101,6 +137,27 @@ been played, or play points on the first trick. Take all 26 points to "shoot
 the moon" and everyone else gets 26 instead. When someone reaches 50 the game
 ends and the lowest score wins.
 
+**Gin Rummy.** 10 cards each. Draw from the deck or take the discard, then
+discard. Melds are sets and runs (ace low). Knock when your unmelded cards
+(deadwood: ace 1, faces 10) total 10 or less; zero is gin (+25). The other
+player lays off cards on your melds; if they then have as little deadwood as
+you, they undercut you (+25). First to 100.
+
+**Crazy Eights.** 7 cards each. Match the top card's suit or rank; eights are
+wild and you name the next suit. Can't play? Draw until you can. First out wins.
+
+**Cribbage.** 6 cards each, 2 go to the dealer's crib, then a starter is cut.
+Pegging: play cards in turn keeping a count up to 31, scoring 15s and 31s (2),
+pairs (2, 6, 12), runs and the last card. Then hands and crib score 15s, pairs,
+runs, flushes and the jack of the starter suit. First to 121.
+
+**War.** Classic: flip, higher card takes both, ties go to war. Tactical: hold
+5 cards and secretly pick one each battle; after 26 battles most cards wins.
+
+**Speed.** Play cards one rank up or down from either centre card (ace links
+king and 2) as fast as you can; your hand refills to 5. When nobody can play,
+new centre cards are turned. First to play all their cards wins.
+
 **Rummy.** 10 cards each with two players, 7 with three or four. On your turn
 draw from the deck or take the top discard. If the deck runs out three times without anyone going out, the hand ends and whoever has the fewest points left in hand wins. Put down sets (3 or 4 of the same
 rank) or runs (3+ in a row in one suit; ace is low), add single cards to any
@@ -145,6 +202,12 @@ function that returns a legal move. Every seat that isn't a person is played by
 `bot`, one move at a time with a short pause so you can follow along.
 `js/games/cards.js` has a shared 52-card deck, trick-taking helpers and the
 card/table drawing used by Spades, Hearts and Rummy.
+
+Board-game computers share a search in `js/ai/search.js`; what Super hard
+learns is kept by `js/ai/memory.js` and `js/ai/book.js`. Super hard for Spades,
+Hearts and Rummy lives in `js/ai/cardsuper.js`, and Spectra's computer players in
+`js/ai/spectrabot.js`. Newer card games share the table look in `js/games/table.js`
+and `css/games.css`.
 
 ### Developing
 
