@@ -41,14 +41,18 @@ async function step(p) {
   const passBtn = p.locator('button:has-text("Pass ")');
   if (await passBtn.count()) {
     const n = Number((await passBtn.textContent()).match(/(\d)\/3/)[1]);
-    if (n < 3) return click('.pc-hand .pc:not(.sel)');
+    if (n < 3) { await p.locator('.spx-hand .pc:not(.sel)').first().click({ position: { x: 10, y: 60 }, timeout: 2000 }).catch(() => {}); return true; }
     return click('button:has-text("Pass 3/3")');
   }
   // Rummy
   if (await p.locator('.rm-piles .pc.ok').count()) return click('.rm-stock.ok');
   if (await p.locator('.rm-bar').count()) {
-    if (!(await p.locator('.pc-hand .pc.sel').count())) return click('.pc-hand .pc');
-    return click('.rm-bar .btn:has-text("Discard"):not([disabled])');
+    if (!(await p.locator('.spx-hand .pc.sel').count())) {
+      const c = p.locator('.spx-hand .pc:not([disabled])');
+      if (await c.count()) { await c.first().click({ position: { x: 10, y: 60 }, timeout: 2000 }).catch(() => {}); return true; }
+      return false;
+    }
+    return click('.rm-bar .spx-go:has-text("Discard"):not([disabled])');
   }
   const spx = p.locator('.spx-hand .pc.ok');
   if (await spx.count()) { await spx.first().click({ position: { x: 10, y: 60 }, timeout: 2000 }).catch(() => {}); return true; }
@@ -90,7 +94,7 @@ async function playOut(pages, label, limit = 4000) {
   await host.click('text=Choose another game');
   await guest.waitForSelector('text=Pick a game');
   await host.click('text=Hearts');
-  await guest.waitForSelector('.tt');
+  await guest.waitForSelector('.spx-hand');
   await guest.screenshot({ path: SHOTS + '/hearts-guest.png' });
   await playOut([host, guest], 'hearts');
   console.log('hearts ✓', await host.textContent('.status'), '|', await guest.textContent('.status'));

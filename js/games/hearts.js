@@ -3,9 +3,10 @@
 // moon" and everyone else gets 26. When someone reaches TARGET, lowest wins.
 import {
   makeDeck, shuffle, followable, trickWinner,
-  el, seatsEl, trickEl, handEl, scoreTable,
+  el, trickEl, scoreTable,
   resetMemory, remember, unseen, isBoss, pickRandom,
 } from './cards.js';
+import { headerEl, tableEl, badgeEl, seatTags, youEl, bigHandEl, sortBy, suitOrder, panelEl, goButton } from './table.js';
 
 const TARGET = 50;
 const PASS_DIR = [1, 3, 2, 0]; // left, right, across, keep
@@ -280,51 +281,67 @@ export default {
 
   render(root, v, ctx) {
     const { me, names, send, canAct } = ctx;
-    const wrap = el('div', 'tt');
-    const board = el('div', 'tt-teams');
-    for (let s = 0; s < 4; s++) {
-      const b = el('div', `tt-team ${s === me ? 'us' : ''}`);
-      b.append(el('b', null, `${s === me ? 'You' : names[s]}: ${v.scores[s]}`), el('small', null, `this hand ${v.taken[s]}`));
-      board.append(b);
-    }
-    board.classList.add('four');
-    wrap.append(board, el('div', 'tt-target', `Game ends at ${TARGET}. Lowest score wins · Hand ${v.handNo}`));
+    const wrap = el('div', 'spx own-score');
+    const rivals = [0, 1, 2, 3].filter((s) => s !== me);
+    const best = rivals.reduce((a, s) => (v.scores[s] < v.scores[a] ? s : a));
 
-    const table = el('div', 'tt-table');
-    table.append(seatsEl(v, ctx, (s) => `${v.counts[s]} cards · ${v.taken[s]} pts`));
-    if (v.trick.length) table.append(trickEl(v.trick, v, ctx));
-    else if (v.lastTrick) table.append(trickEl(v.lastTrick.cards, v, ctx, `${names[v.lastTrick.winner]} took the trick`, v.lastTrick.winner));
-    else table.append(trickEl([], v, ctx, v.phase === 'pass' ? 'Passing cards' : ''));
-    wrap.append(table);
+    // Header: your score, where the game ends, the best rival (lowest score wins).
+    wrap.append(headerEl({
+      left: { value: v.scores[me], label: `You · +${v.taken[me]} this hand`, cls: 'us' },
+      center: { label: 'ENDS AT', value: TARGET },
+      right: { value: v.scores[best], label: `Best: ${names[best]}`, cls: 'them' },
+    }));
 
-    if (v.received) wrap.append(el('p', 'tt-me', 'Cards passed to you are outlined.'));
+    const passing = v.phase === 'pass';
+    const dir = PASS_TEXT[PASS_DIR.indexOf(v.passDir)];
+    const table = tableEl([
+      badgeEl('us', 'This hand', v.taken[me], 'your points'),
+      badgeEl('them', passing ? 'Pass' : 'Hearts', passing ? '3 →' : v.broken ? '♥ open' : '♥ shut', passing ? dir : `hand ${v.handNo}`),
+    ]);
+    table.append(...seatTags(v, ctx, (s) => ({ title: 'Score', value: v.scores[s], sub: `+${v.taken[s]} hand`, cls: 'them' })));
 
+    const center = el('div', 'spx-center');
     if (v.phase === 'handover' || (v.winner !== null && v.lastHand)) {
       const rows = [0, 1, 2, 3].map((s) => [s === me ? 'You' : names[s], v.lastHand.taken[s], '+' + v.lastHand.add[s], v.scores[s]]);
-      if (v.lastHand.moon >= 0) wrap.append(el('p', 'tt-me', `🌙 ${names[v.lastHand.moon]} shot the moon!`));
-      wrap.append(scoreTable(rows, ['', 'Took', 'Added', 'Total']));
-      if (v.phase === 'handover') {
-        const b = el('button', 'btn primary', 'Next hand');
-        b.addEventListener('click', () => send({ type: 'next' }));
-        wrap.append(b);
-      }
-    }
-
-    if (v.phase === 'pass' && canAct) {
+      center.append(panelEl(v.winner !== null ? 'Final hand' : `Hand ${v.handNo} done`,
+        v.lastHand.moon >= 0 ? el('p', 'spx-ask', `🌙 ${v.lastHand.moon === me ? 'You' : names[v.lastHand.moon]} shot the moon!`) : null,
+        scoreTable(rows, ['', 'Took', 'Added', 'Total']),
+        v.phase === 'handover' ? goButton('Next hand', () => send({ type: 'next' })) : null));
+    } else if (passing && canAct) {
       const sel = passSel(v.hand);
-      const go = el('button', 'btn primary', `Pass ${sel.size}/3`);
-      go.disabled = sel.size !== 3;
-      go.addEventListener('click', () => { const ids = [...sel]; sel.clear(); send({ type: 'pass', ids }); });
-      const hand = handEl(v.hand, {
+      center.append(panelEl(`Hand ${v.handNo}`, el('div', 'spx-rule'),
+        el('p', 'spx-ask', `Pick 3 cards to pass ${dir}`),
+        el('small', 'spx-note', 'Good to pass: Q♠, A♠, K♠ and high hearts'),
+        goButton(`Pass ${sel.size}/3`, () => { const ids = [...sel]; sel.clear(); send({ type: 'pass', ids }); }, sel.size !== 3)));
+    } else if (v.trick.length) {
+      center.append(trickEl(v.trick, v, ctx));
+    } else if (v.lastTrick) {
+      center.append(trickEl(v.lastTrick.cards, v, ctx, `${v.lastTrick.winner === me ? 'You' : names[v.lastTrick.winner]} took the trick`, v.lastTrick.winner));
+    } else {
+      const wait = el('div', 'spx-wait');
+      wait.append(el('b', null, `Hand ${v.handNo}`), el('span', null, passing ? `${names[v.turn]} is choosing cards…` : ''));
+      center.append(wait);
+    }
+    table.append(center);
+    wrap.append(table);
+
+    wrap.append(youEl(v, ctx,
+      `${v.counts[me]} cards`,
+      v.received ? { text: 'passed-in cards are outlined', dim: true } : null));
+
+    const cards = sortBy(v.hand, suitOrder('H'));
+    if (passing && canAct) {
+      const sel = passSel(v.hand);
+      wrap.append(bigHandEl(cards, {
+        playable: null,
         selected: sel,
         onTap: (c) => {
           if (sel.has(c.id)) sel.delete(c.id); else if (sel.size < 3) sel.add(c.id);
           root.replaceChildren(); this.render(root, v, ctx);
         },
-      });
-      wrap.append(go, hand);
+      }));
     } else {
-      const hand = handEl(v.hand, {
+      const hand = bigHandEl(cards, {
         playable: canAct && v.phase === 'play' ? v.legal : [],
         onTap: (c) => send({ type: 'play', id: c.id }),
       });

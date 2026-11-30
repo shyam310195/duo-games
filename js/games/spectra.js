@@ -1,6 +1,8 @@
 // Spectra: an original two-player shedding card game.
 // Match the top card by colour or by symbol. First to empty their hand wins.
 
+import { headerEl, tableEl, badgeEl, seatTags, youEl, bigHandEl, goButton } from './table.js';
+
 export const COLORS = ['coral', 'teal', 'gold', 'plum'];
 const COLOR_NAME = { coral: 'Coral', teal: 'Teal', gold: 'Gold', plum: 'Plum' };
 const HAND = 7;
@@ -199,23 +201,33 @@ export default {
 
   render(root, v, ctx) {
     const { me, names, send, canAct } = ctx;
-    const wrap = el('div', 'sp');
+    const opp = 1 - me;
+    const wrap = el('div', 'spx spectra');
+    const seatsView = { seats: 2, turn: v.turn, winner: v.winner };
 
-    // Opponent
-    const opp = el('div', 'sp-opp');
-    opp.dataset.o = 'seat-opp';
-    const oppName = el('div', 'sp-who');
-    oppName.textContent = `${names[1 - me]} · ${v.oppCount} card${v.oppCount === 1 ? '' : 's'}`;
-    if (v.oppCount === 1 && v.winner === null) oppName.appendChild(badge('Last card!'));
-    opp.appendChild(oppName);
-    const oppCards = el('div', 'sp-fan');
-    if (v.oppHand) v.oppHand.forEach((c) => oppCards.appendChild(cardEl(c)));
-    else for (let i = 0; i < Math.min(v.oppCount, 12); i++) oppCards.appendChild(el('div', 'card back'));
-    opp.appendChild(oppCards);
-    wrap.appendChild(opp);
+    // Header: your cards, the colour to match, their cards.
+    const head = headerEl({
+      left: { value: v.hand.length, label: 'Your cards', cls: 'us' },
+      center: { label: 'MATCH', value: COLOR_NAME[v.color] },
+      right: { value: v.oppCount, label: `${names[opp]}'s cards`, cls: 'them' },
+    });
+    head.querySelector('.spx-goal').classList.add(`sp-goal-${v.color}`);
+    wrap.append(head);
 
-    // Table
-    const table = el('div', 'sp-table');
+    const lastCard = [
+      v.hand.length === 1 && v.winner === null ? badgeEl('us', 'You', 'Last!', 'one card left') : null,
+      v.oppCount === 1 && v.winner === null ? badgeEl('them', 'Them', 'Last!', 'one card left') : null,
+    ];
+    const table = tableEl(lastCard.some(Boolean) ? lastCard : []);
+    table.append(...seatTags(seatsView, { ...ctx, me }, () => ({ title: 'Cards', value: v.oppCount, cls: 'them' })));
+
+    const center = el('div', 'spx-center');
+    const fan = el('div', 'sp-fan');
+    if (v.oppHand) v.oppHand.forEach((c) => fan.appendChild(cardEl(c)));
+    else for (let i = 0; i < Math.min(v.oppCount, 12); i++) fan.appendChild(el('div', 'card back'));
+    center.append(fan);
+
+    const row = el('div', 'sp-table');
     const deck = el('button', 'card back deck');
     deck.dataset.o = 'deck';
     deck.setAttribute('aria-label', 'Draw a card');
@@ -223,50 +235,33 @@ export default {
     deck.disabled = !canAct || v.drawn !== null;
     if (canAct && v.drawn === null && !v.playable.length) deck.classList.add('nudge');
     deck.addEventListener('click', () => send({ type: 'draw' }));
-    table.appendChild(deck);
     const pile = cardEl(v.top);
-    pile.dataset.from = 'seat-opp';
+    pile.dataset.from = `seat-${opp}`;
     pile.classList.add('pile');
-    table.appendChild(pile);
-    const sw = el('div', `sp-color ${v.color}`);
-    sw.textContent = COLOR_NAME[v.color];
-    table.appendChild(sw);
-    wrap.appendChild(table);
+    row.append(deck, pile);
+    center.append(row);
 
-    // Log
-    const log = el('div', 'sp-log');
     const last = v.log[v.log.length - 1];
-    if (last) log.textContent = `${last.p === me ? 'You' : names[last.p]} ${last.text}`;
-    wrap.appendChild(log);
+    center.append(el('div', 'trick-cap', last ? `${last.p === me ? 'You' : names[last.p]} ${last.text}` : ''));
+    if (v.drawn !== null && canAct) center.append(goButton('Keep it & pass', () => send({ type: 'pass' })));
+    table.append(center);
+    wrap.append(table);
 
-    // Actions
-    if (v.drawn !== null && canAct) {
-      const pass = el('button', 'btn small');
-      pass.textContent = 'Keep it & pass';
-      pass.addEventListener('click', () => send({ type: 'pass' }));
-      wrap.appendChild(pass);
-    }
+    wrap.append(youEl({ turn: v.turn, winner: v.winner }, ctx, canAct ? (v.playable.length ? 'play a matching card' : 'tap the deck to draw') : ''));
 
-    // My hand
-    const hand = el('div', 'sp-hand');
     const sorted = v.hand.slice().sort((a, b) =>
       (a.c === null) - (b.c === null) || COLORS.indexOf(a.c) - COLORS.indexOf(b.c) || order(a) - order(b));
-    for (const c of sorted) {
-      const b = cardEl(c, 'button');
-      b.dataset.from = 'deck';
-      b.setAttribute('data-enter', '');
-      const ok = canAct && v.playable.includes(c.id);
-      b.disabled = !ok;
-      if (ok) b.classList.add('ok');
-      if (c.id === v.drawn) b.classList.add('drawn');
-      b.addEventListener('click', () => {
+    const hand = bigHandEl(sorted, {
+      playable: canAct ? v.playable : [],
+      make: (c) => cardEl(c, 'button'),
+      onTap: (c) => {
         if (c.c === null) pickColor(root, (color) => send({ type: 'play', id: c.id, color }));
         else send({ type: 'play', id: c.id });
-      });
-      hand.appendChild(b);
-    }
-    wrap.appendChild(hand);
-    root.appendChild(wrap);
+      },
+    });
+    hand.querySelectorAll('.card').forEach((b) => { if (b.dataset.k === `sp${v.drawn}`) b.classList.add('drawn'); });
+    wrap.append(hand);
+    root.append(wrap);
   },
 };
 
@@ -278,12 +273,6 @@ function el(tag, cls) {
   const e = document.createElement(tag);
   if (cls) e.className = cls;
   return e;
-}
-
-function badge(text) {
-  const b = el('span', 'badge');
-  b.textContent = text;
-  return b;
 }
 
 function cardEl(c, tag = 'div') {

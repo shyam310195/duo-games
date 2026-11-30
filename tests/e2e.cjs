@@ -75,10 +75,10 @@ const args = ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-str
   await host.click('text=‹');
   await guest.waitForSelector('text=Pick a game');
   await host.click('text=Spectra');
-  await host.waitForSelector('.sp-hand');
-  await guest.waitForSelector('.sp-hand');
-  const handA = await host.locator('.sp-hand .card').count();
-  const handB = await guest.locator('.sp-hand .card').count();
+  await host.waitForSelector('.spx-hand');
+  await guest.waitForSelector('.spx-hand');
+  const handA = await host.locator('.spx-hand .card').count();
+  const handB = await guest.locator('.spx-hand .card').count();
   const oppSeenByB = await guest.locator('.sp-fan .card.back').count();
   console.log('spectra hands', handA, handB, 'guest sees backs', oppSeenByB);
   await host.screenshot({ path: SHOTS + '/spectra-host.png' });
@@ -88,9 +88,9 @@ const args = ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-str
     let done = false;
     for (const p of [host, guest]) {
       if (await p.locator('text=Play again').count()) { done = true; break; }
-      const ok = p.locator('.sp-hand .card.ok');
+      const ok = p.locator('.spx-hand .card.ok');
       if (await ok.count()) {
-        await ok.first().click();
+        await ok.first().click({ position: { x: 10, y: 30 } });
         if (await p.locator('.swatch').count()) await p.locator('.swatch').first().click();
         await p.waitForTimeout(40);
         continue;
