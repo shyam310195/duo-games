@@ -3,8 +3,9 @@
 // then discard one. First to get rid of every card wins the hand.
 import {
   makeDeck, shuffle, sortHand, SUIT_SYM, pickRandom,
-  el, seatsEl, cardEl, handEl, scoreTable,
+  el, cardEl, scoreTable,
 } from './cards.js';
+import { headerEl, tableEl, badgeEl, seatTags, youEl, bigHandEl, sortBy, suitOrder, panelEl, goButton } from './table.js';
 
 const val = (c) => (c.r === 14 ? 1 : c.r);
 const deadwood = (c) => Math.min(10, val(c));
@@ -274,10 +275,26 @@ const rummy = {
     const { me, names, send, canAct } = ctx;
     const sel = selection(v.hand);
     const redraw = () => { root.replaceChildren(); rummy.render(root, v, ctx); };
-    const wrap = el('div', 'tt rummy');
+    const wrap = el('div', 'spx rummy');
+    const rivals = Array.from({ length: v.seats }, (_, i) => i).filter((s) => s !== me);
+    const closest = rivals.reduce((a, s) => (v.counts[s] < v.counts[a] ? s : a));
+    const meldsOf = (s) => v.melds.filter((m) => m.owner === s).length;
 
-    wrap.append(seatsEl(v, ctx, (s) => `${v.counts[s]} card${v.counts[s] === 1 ? '' : 's'}`));
+    // Header: your cards, the deck, the rival closest to going out.
+    wrap.append(headerEl({
+      left: { value: v.counts[me], label: 'Your cards', cls: 'us' },
+      center: { label: 'DECK', value: v.stockCount },
+      right: { value: v.counts[closest], label: `${names[closest]}'s cards`, cls: 'them' },
+    }));
 
+    const table = tableEl([
+      badgeEl('us', 'Your melds', meldsOf(me)),
+      badgeEl('them', 'Their melds', rivals.reduce((a, s) => a + meldsOf(s), 0)),
+    ]);
+    table.classList.add('rm-felt');
+    table.append(...seatTags(v, ctx, (s) => ({ title: 'Cards', value: v.counts[s], sub: `${meldsOf(s)} meld${meldsOf(s) === 1 ? '' : 's'}`, cls: 'them' })));
+
+    const center = el('div', 'spx-center rm-center');
     const piles = el('div', 'rm-piles');
     const stock = cardEl(null, 'button');
     stock.dataset.o = 'deck';
@@ -293,13 +310,14 @@ const rummy = {
     disc.addEventListener('click', () => send({ type: 'drawDiscard' }));
     if (canAct && v.phase === 'draw') { stock.classList.add('ok'); if (v.top) disc.classList.add('ok'); }
     piles.append(stock, disc);
-    wrap.append(piles);
-    if (v.log && v.logBy !== null && v.logBy !== me) wrap.append(el('div', 'sp-log', `${names[v.logBy]} ${v.log}`));
+    center.append(piles);
+    center.append(el('div', 'trick-cap', v.log && v.logBy !== null && v.logBy !== me ? `${names[v.logBy]} ${v.log}`
+      : canAct && v.phase === 'draw' ? 'Tap the deck or the discard' : ''));
 
     const melds = el('div', 'rm-melds');
-    if (!v.melds.length) melds.append(el('p', 'muted small center', 'No melds on the table yet'));
+    if (!v.melds.length) melds.append(el('p', 'spx-note', 'No melds on the table yet'));
     for (const m of v.melds) {
-      const b = el('button', 'rm-meld');
+      const b = el('button', `rm-meld ${m.owner === me ? 'mine' : ''}`);
       b.append(el('small', null, m.owner === me ? 'You' : names[m.owner]));
       const row = el('div', 'rm-row');
       m.cards.forEach((c) => { const e = cardEl(c); e.dataset.from = `seat-${m.owner}`; row.append(e); });
@@ -310,31 +328,32 @@ const rummy = {
       b.addEventListener('click', () => { const id = [...sel][0]; sel.clear(); send({ type: 'layoff', id, meld: m.id }); });
       melds.append(b);
     }
-    wrap.append(melds);
+    center.append(melds);
 
     if (v.winner !== null) {
       const rows = v.lastHand.map((pts, s) => [s === me ? 'You' : names[s], s === v.winner && !v.stalled ? 'went out' : `${pts}`]);
-      wrap.append(scoreTable(rows, ['', 'Points left in hand']));
+      center.append(panelEl(v.stalled ? 'Deck ran out' : 'Hand over', scoreTable(rows, ['', 'Points left'])));
     }
+    table.append(center);
+    wrap.append(table);
+
+    wrap.append(youEl(v, ctx, canAct ? (v.phase === 'draw' ? 'draw a card' : 'meld, then discard 1') : ''));
 
     if (canAct && v.phase === 'play') {
       const picked = v.hand.filter((c) => sel.has(c.id));
       const bar = el('div', 'rm-bar');
-      const meld = el('button', 'btn small primary', 'Put down');
-      meld.disabled = !meldKind(picked);
-      meld.addEventListener('click', () => { sel.clear(); send({ type: 'meld', ids: picked.map((c) => c.id) }); });
-      const dis = el('button', 'btn small', 'Discard');
-      dis.disabled = picked.length !== 1;
-      dis.addEventListener('click', () => { sel.clear(); send({ type: 'discard', id: picked[0].id }); });
-      bar.append(meld, dis);
+      bar.append(
+        goButton('Put down', () => { sel.clear(); send({ type: 'meld', ids: picked.map((c) => c.id) }); }, !meldKind(picked)),
+        goButton('Discard', () => { sel.clear(); send({ type: 'discard', id: picked[0].id }); }, picked.length !== 1),
+      );
+      bar.lastChild.classList.add('alt');
       wrap.append(bar, el('p', 'muted small center',
-        'Tap cards to select. Put down 3+ that make a set or run, select 1 and tap a meld to add to it, or select 1 to discard.'));
+        'Select 3+ cards for a set or run, or 1 card then tap a meld to add it, or 1 card to discard.'));
     }
 
-    wrap.append(handEl(v.hand, {
+    wrap.append(bigHandEl(sortBy(v.hand, suitOrder('D'), true), {
       playable: canAct && v.phase === 'play' ? null : [],
       selected: sel,
-      aceLow: true,
       onTap: (c) => { if (sel.has(c.id)) sel.delete(c.id); else sel.add(c.id); redraw(); },
     }));
     root.append(wrap);

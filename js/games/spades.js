@@ -6,6 +6,7 @@ import {
   el, trickEl, scoreTable,
   resetMemory, remember, unseen, isBoss, pickRandom,
 } from './cards.js';
+import { bigHandEl, sortBy, suitOrder } from './table.js';
 
 const TARGET = 300;
 const team = (s) => s % 2;
@@ -342,7 +343,7 @@ export default {
       return a === null && b === null ? '–' : String((a || 0) + (b || 0));
     };
     const teamWon = (t) => v.tricks[t] + v.tricks[t + 2];
-    const wrap = el('div', 'spx');
+    const wrap = el('div', 'spx own-score');
 
     // Score header: our score, the goal, their score.
     const head = el('div', 'spx-head');
@@ -418,23 +419,11 @@ export default {
     if (!v.broken && v.phase === 'play') you.append(el('span', 'spx-you-bid dim', '♠ not broken'));
     wrap.append(you);
 
-    // Your hand: big cards overlapping across the full width.
-    const hand = el('div', 'spx-hand');
-    const sorted = sortHand(v.hand);
-    hand.style.setProperty('--n', Math.max(sorted.length, 1));
-    const playable = canAct && v.phase === 'play' ? v.legal : [];
-    for (const c of sorted) {
-      const b = cardEl(c, 'button');
-      b.classList.add('big');
-      b.dataset.from = 'deck';
-      b.setAttribute('data-enter', '');
-      const ok = playable.includes(c.id);
-      b.disabled = !ok;
-      if (ok) b.classList.add('ok');
-      else if (playable.length) b.classList.add('dim');
-      b.addEventListener('click', () => send({ type: 'play', id: c.id }));
-      hand.append(b);
-    }
+    // Your hand: big cards overlapping across the full width, spades on the right.
+    const hand = bigHandEl(sortBy(v.hand, suitOrder('S')), {
+      playable: canAct && v.phase === 'play' ? v.legal : [],
+      onTap: (c) => send({ type: 'play', id: c.id }),
+    });
     wrap.append(hand);
     root.append(wrap);
   },

@@ -517,7 +517,7 @@ body {
 .spx-hand .pc:disabled { cursor: default; }
 
 /* Spades shows its own score header, so the shared one steps aside. */
-#app:has(.spx) > .score { display: none; }
+#app:has(.spx.own-score) > .score { display: none; }
 #app:has(.spx) > .status { font-size: 16px; min-height: 0; }
 #app:has(.spx) { gap: 10px; }
 .spx-head { padding: 6px 12px; }
@@ -525,3 +525,41 @@ body {
 .spx-panel { gap: 6px; padding: 10px; }
 .spx-panel h4 { font-size: 22px; }
 .spx-hand .pc .pc-corner b { font-size: 22px; letter-spacing: -1px; }
+
+/* ---------- shared card-table look for every card game ---------- */
+.spx-hand .pc.sel, .spx-hand .card.sel { transform: translateY(-20px); border-color: #ffd36b; box-shadow: 0 6px 14px rgba(0,0,0,.35); }
+.spx-hand .pc.got { outline: 3px dashed #2fbf71; outline-offset: -5px; }
+.spx-badge.neutral .spx-badge-t { background: #6b6fa0; }
+.spx-badges .spx-badge b { font-size: 20px; }
+.spx-goal b { white-space: nowrap; }
+.spx-go.alt { background: #c2558a; box-shadow: 0 4px 0 #8e3a63; }
+.spx-panel .spx-go { min-width: 60%; }
+
+/* Rummy on the navy table */
+.spx.rummy .spx-table { align-content: start; }
+.rm-center { gap: 8px; }
+.spx .rm-piles { background: none; box-shadow: none; padding: 0; }
+.spx .rm-meld { background: rgba(255,255,255,.1); border-color: transparent; }
+.spx .rm-meld.mine { background: rgba(255,107,91,.18); }
+.spx .rm-meld.ok { border-color: #ffd36b; }
+.spx .rm-meld small { color: rgba(255,255,255,.75); }
+.spx .rm-melds .spx-note { color: rgba(255,255,255,.7); }
+.rm-bar { gap: 10px; }
+.rm-bar .spx-go { min-width: 0; flex: 1; max-width: 170px; padding: 10px 12px; font-size: 16px; }
+.spx-table.rm-felt { padding-top: 96px; }
+
+/* Spectra on the navy table */
+.spx.spectra .spx-center { gap: 10px; }
+.spx.spectra .sp-table { background: none; box-shadow: none; padding: 0; gap: 16px; }
+.spx.spectra .sp-fan { min-height: 56px; }
+.spx.spectra .sp-fan .card { width: 38px; height: 56px; }
+.spx-hand .card { width: var(--w); height: 100px; flex: none; border-radius: 10px; }
+.spx-hand .card + .card { margin-left: min(2px, calc((100% - var(--w)) / max(var(--n) - 1, 1) - var(--w))); }
+.spx-hand .card .card-corner.tl { font-size: 20px; font-weight: 900; top: 5px; left: 6px; }
+.spx-hand .card .card-mid { font-size: 34px; }
+.spx-hand .card.ok { transform: translateY(-12px); border-color: #ffd36b; }
+.spx-hand .card.dim, .spx-hand .card:disabled { filter: saturate(.7) brightness(.8); }
+.spx-hand .card.drawn { outline: 3px solid #ffd36b; outline-offset: 2px; }
+.sp-goal-coral b { color: var(--coral); } .sp-goal-teal b { color: var(--teal); }
+.sp-goal-gold b { color: var(--gold); } .sp-goal-plum b { color: #b58cf0; }
+.spx.spectra .spx-goal b { font-size: 20px; }
