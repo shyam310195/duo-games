@@ -391,10 +391,13 @@ function scheduleBots() {
   clearTimeout(botTimer);
   const m = S.match;
   if (!m || !m.botTurn()) return;
-  const delay = FAST_BOTS ? 20 : m.game.botDelay ? m.game.botDelay(m.state) : 800;
+  const delay = FAST_BOTS ? 20 : m.game.botDelay ? m.game.botDelay(m.state, m.level) : 800;
   botTimer = setTimeout(() => {
     if (S.match !== m) return;
-    try { m.botStep(); } catch (e) { console.error(e); toast('A computer player got stuck.'); return; }
+    let moved;
+    try { moved = m.botStep(); } catch (e) { console.error(e); toast('A computer player got stuck.'); return; }
+    // Real-time games: nothing to play yet, so look again shortly.
+    if (!moved) return scheduleBots();
     pushGame();
   }, delay);
 }
@@ -409,7 +412,9 @@ function seatNames(snap) {
   return names;
 }
 
-const hasBots = (g) => (g.setups || []).some((x) => x.seats > x.humans.length);
+// Seats played by the computer (both people may share one seat, as a team).
+const botSeats = (x) => x.seats - new Set(x.humans).size;
+const hasBots = (g) => (g.setups || []).some((x) => botSeats(x) > 0);
 const LEVEL_IDS = LEVELS.map((l) => l.id);
 const myLevel = () => (LEVEL_IDS.includes(store.get('level')) ? store.get('level') : 'normal');
 
@@ -490,7 +495,8 @@ function Lobby() {
       h('button', { class: 'game-tile', onclick: () => startGame(g.id) },
         h('span', { class: 'game-icon' }, g.icon),
         h('span', { class: 'game-text' }, h('b', {}, g.name), h('small', {}, g.blurb),
-          g.setups ? h('small', { class: 'tag' }, g.setups.some((x) => x.seats > 2) ? '🤖 with computer players' : '') : null)))),
+          g.setups ? h('small', { class: 'tag' }, g.setups.some((x) => x.seats > 2) ? '🤖 with computer players'
+            : hasBots(g) ? '🤖 or team up vs the computer' : '') : null)))),
     net ? h('p', { class: 'muted small center' }, 'Either of you can pick. Both phones switch to the game.') : null,
   );
 }
@@ -541,7 +547,9 @@ function current() {
 
 function sendAction(a) {
   if (S.mode === 'guest') return S.peer.send({ t: 'action', a });
-  const actor = S.mode === 'host' ? S.match.humans[0] : localSeat(S.match);
+  // Face-to-face games on one phone say which of the two people tapped.
+  const asSeat = S.mode === 'local' && Number.isInteger(a?.as) && S.match.humans.includes(a.as) ? a.as : null;
+  const actor = S.mode === 'host' ? S.match.humans[0] : asSeat ?? localSeat(S.match);
   const err = S.match.act(actor, a);
   if (err) return toast(err);
   pushGame();
@@ -585,11 +593,15 @@ function GameScreen() {
   const canAct = !over && (v.turn === me || (v.anyone === true && humans.includes(me)));
 
   const label = (i) => (!local && humans[i] === me ? 'You' : S.names[i]);
-  const score = h('div', { class: 'score' },
+  const score = snap.team ? h('div', { class: 'score' },
+    h('span', { class: `who p0 ${v.turn === humans[0] && !over ? 'active' : ''}` }, local ? S.names[0] : 'Us'),
+    h('b', {}, `${snap.scores[0]} – ${snap.botWins}`),
+    h('span', { class: `who p1 ${v.turn !== humans[0] && !over ? 'active' : ''}` }, names.find((_, s2) => !humans.includes(s2)) || '🤖'))
+  : h('div', { class: 'score' },
     h('span', { class: `who p0 ${v.turn === humans[0] && !over ? 'active' : ''}` }, label(0)),
     h('b', {}, `${snap.scores[0]} – ${snap.scores[1]}`),
     h('span', { class: `who p1 ${v.turn === humans[1] && !over ? 'active' : ''}` }, label(1)));
-  const botScore = snap.botWins ? h('p', { class: 'muted small center' }, `Computers have won ${snap.botWins}`) : null;
+  const botScore = snap.botWins && !snap.team ? h('p', { class: 'muted small center' }, `Computers have won ${snap.botWins}`) : null;
 
   const board = h('div', { class: 'board' });
   game.render(board, v, { me, names, send: sendAction, canAct, local });
@@ -603,7 +615,7 @@ function GameScreen() {
 
   screen(
     topbar(game.name, toLobby, h('span', { class: 'round' },
-      hasBots(game) && (snap.seats || 2) > (snap.humans || [0, 1]).length
+      hasBots(game) && botSeats({ seats: snap.seats || 2, humans: snap.humans || [0, 1] }) > 0
         ? `🤖 ${LEVELS.find((l) => l.id === snap.level)?.label || ''} · R${snap.round}` : `Round ${snap.round}`)),
     score,
     botScore,

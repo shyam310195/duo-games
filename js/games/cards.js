@@ -184,6 +184,7 @@ export const LEVELS = [
   { id: 'easy', label: 'Easy' },
   { id: 'normal', label: 'Normal' },
   { id: 'hard', label: 'Hard' },
+  { id: 'superhard', label: 'Super hard' },
 ];
 
 export function pickRandom(arr, rng) {

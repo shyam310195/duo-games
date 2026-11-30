@@ -25,9 +25,14 @@
 //                                     // setup() gets the chosen one as 3rd argument.
 //                                     // More than one setup = players pick in a menu.
 //   bot(state, seat, rng, level) -> action  // the computer's move for `seat` (must be legal).
-//                                     // level: 'easy' | 'normal' | 'hard'. Only use what
-//                                     // that seat could know: never other hands.
-//   botDelay(state) -> ms             // pause before a computer moves, so people can follow
+//                                     // level: 'easy' | 'normal' | 'hard' | 'superhard'. Only
+//                                     // use what that seat could know: never other hands.
+//                                     // May return null in real-time games: nothing to do yet.
+//   botDelay(state, level) -> ms      // pause before a computer moves, so people can follow
+//   observe(prev, next, info)         // sees every move (info = { setup, level }), to learn
+//   learn(state, info)                // called once when a round ends, to learn from it
+//                                     // (store what's learned with js/ai/memory.js)
+//   humans: [0, 0] in a setup means both people share seat 0, as a team vs the computer.
 //   winner may also be an array of seats (a winning team).
 //   view.anyone = true lets either person act even when it isn't their turn
 //   (e.g. a "Next hand" button).
@@ -41,6 +46,26 @@ import spectra from './spectra.js';
 import spades from './spades.js';
 import hearts from './hearts.js';
 import rummy from './rummy.js';
+import ultimate from './ultimate.js';
+import gomoku from './gomoku.js';
+import connect4 from './connect4.js';
+import reversi from './reversi.js';
+import dots from './dots.js';
+import mancala from './mancala.js';
+import battleship from './battleship.js';
+import gin from './gin.js';
+import crazy8 from './crazy8.js';
+import cribbage from './cribbage.js';
+import war from './war.js';
+import speed from './speed.js';
+import { installSuperHard } from '../ai/cardsuper.js';
+import { installSpectraBots } from '../ai/spectrabot.js';
 
-export const GAMES = [tictactoe, spectra, spades, hearts, rummy];
+installSuperHard({ spades, hearts, rummy });
+installSpectraBots(spectra);
+
+export const GAMES = [
+  tictactoe, ultimate, gomoku, connect4, reversi, dots, mancala, battleship,
+  spectra, spades, hearts, rummy, gin, crazy8, cribbage, war, speed,
+];
 export const getGame = (id) => GAMES.find((g) => g.id === id);
