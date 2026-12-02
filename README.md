@@ -109,7 +109,7 @@ Personal Hotspot instead; and start again on both phones (each code works once).
 
 ## Spectra rules
 
-- 100 cards in four colours (Coral, Teal, Gold, Plum): numbers 0–9, plus
+- 100 cards in four colours (Red, Green, Blue, Yellow): numbers 0–9, plus
   **⊘ Block** (opponent misses their turn), **+2** (opponent draws 2 and misses
   their turn), and colourless **✦ Prism** (play on anything, choose the colour)
   and **Prism +4** (choose the colour; opponent draws 4 and misses their turn).

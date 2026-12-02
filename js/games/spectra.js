@@ -3,8 +3,8 @@
 
 import { headerEl, tableEl, badgeEl, seatTags, youEl, bigHandEl, goButton } from './table.js';
 
-export const COLORS = ['coral', 'teal', 'gold', 'plum'];
-const COLOR_NAME = { coral: 'Coral', teal: 'Teal', gold: 'Gold', plum: 'Plum' };
+export const COLORS = ['red', 'green', 'blue', 'yellow'];
+const COLOR_NAME = { red: 'Red', green: 'Green', blue: 'Blue', yellow: 'Yellow' };
 const HAND = 7;
 
 // k: 'n' number, 'block' (opponent misses a turn), 'plus2', 'prism' (wild),
