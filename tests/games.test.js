@@ -61,20 +61,20 @@ test('spectra view hides the opponent hand', () => {
 });
 
 test('spectra matching rules', () => {
-  const top = { c: 'coral', k: 'n', n: 5 };
-  assert.ok(canPlay({ c: 'coral', k: 'n', n: 1 }, top, 'coral'));
-  assert.ok(canPlay({ c: 'teal', k: 'n', n: 5 }, top, 'coral'));
-  assert.ok(!canPlay({ c: 'teal', k: 'n', n: 4 }, top, 'coral'));
-  assert.ok(canPlay({ c: null, k: 'prism' }, top, 'coral'));
-  assert.ok(canPlay({ c: 'teal', k: 'plus2' }, { c: 'gold', k: 'plus2' }, 'gold'));
-  assert.ok(canPlay({ c: 'teal', k: 'n', n: 2 }, { c: null, k: 'prism' }, 'teal'));
+  const top = { c: 'red', k: 'n', n: 5 };
+  assert.ok(canPlay({ c: 'red', k: 'n', n: 1 }, top, 'red'));
+  assert.ok(canPlay({ c: 'green', k: 'n', n: 5 }, top, 'red'));
+  assert.ok(!canPlay({ c: 'green', k: 'n', n: 4 }, top, 'red'));
+  assert.ok(canPlay({ c: null, k: 'prism' }, top, 'red'));
+  assert.ok(canPlay({ c: 'green', k: 'plus2' }, { c: 'yellow', k: 'plus2' }, 'yellow'));
+  assert.ok(canPlay({ c: 'green', k: 'n', n: 2 }, { c: null, k: 'prism' }, 'green'));
 });
 
 test('spectra action cards: +2 and block give another turn', () => {
   const s = spectra.setup(0, seeded(3));
-  s.discard = [{ id: 900, c: 'gold', k: 'n', n: 3 }];
-  s.color = 'gold';
-  s.hands[0] = [{ id: 901, c: 'gold', k: 'plus2' }, { id: 902, c: 'gold', k: 'block' }, { id: 903, c: 'teal', k: 'n', n: 1 }];
+  s.discard = [{ id: 900, c: 'yellow', k: 'n', n: 3 }];
+  s.color = 'yellow';
+  s.hands[0] = [{ id: 901, c: 'yellow', k: 'plus2' }, { id: 902, c: 'yellow', k: 'block' }, { id: 903, c: 'green', k: 'n', n: 1 }];
   let r = spectra.act(s, 0, { type: 'play', id: 901 });
   assert.equal(r.state.hands[1].length, 9);
   assert.equal(r.state.turn, 0);
@@ -87,19 +87,19 @@ test('spectra wild needs a colour, and winning ends the round', () => {
   const s = spectra.setup(0, seeded(4));
   s.hands[0] = [{ id: 950, c: null, k: 'prism' }];
   assert.equal(spectra.act(s, 0, { type: 'play', id: 950 }).error, 'Pick a colour.');
-  const r = spectra.act(s, 0, { type: 'play', id: 950, color: 'plum' });
+  const r = spectra.act(s, 0, { type: 'play', id: 950, color: 'blue' });
   assert.equal(r.state.winner, 0);
-  assert.equal(r.state.color, 'plum');
+  assert.equal(r.state.color, 'blue');
 });
 
 test('spectra draw: unplayable draw passes, playable draw can be played or kept', () => {
   const s = spectra.setup(0, seeded(5));
-  s.discard = [{ id: 900, c: 'gold', k: 'n', n: 3 }];
-  s.color = 'gold';
-  s.deck.push({ id: 960, c: 'teal', k: 'n', n: 8 });
+  s.discard = [{ id: 900, c: 'yellow', k: 'n', n: 3 }];
+  s.color = 'yellow';
+  s.deck.push({ id: 960, c: 'green', k: 'n', n: 8 });
   let r = spectra.act(s, 0, { type: 'draw' });
   assert.equal(r.state.turn, 1);
-  r.state.deck.push({ id: 961, c: 'gold', k: 'n', n: 8 });
+  r.state.deck.push({ id: 961, c: 'yellow', k: 'n', n: 8 });
   r = spectra.act(r.state, 1, { type: 'draw' });
   assert.equal(r.state.turn, 1);
   assert.equal(r.state.drawn, 961);
@@ -120,7 +120,7 @@ test('spectra random games always finish with consistent card counts', () => {
       const v = spectra.view(s, p);
       let a;
       if (v.playable.length) {
-        a = { type: 'play', id: v.playable[Math.floor(rng() * v.playable.length)], color: 'teal' };
+        a = { type: 'play', id: v.playable[Math.floor(rng() * v.playable.length)], color: 'green' };
       } else if (v.drawn !== null) a = { type: 'pass' };
       else a = { type: 'draw' };
       const r = spectra.act(s, p, a, rng);

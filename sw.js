@@ -1,6 +1,6 @@
 // Offline support: every file the app needs is cached on first visit.
 // Bump VERSION whenever any file changes so phones pick up the update.
-const VERSION = 'duo-v6';
+const VERSION = 'duo-v7';
 const FILES = [
   './',
   './index.html',
