@@ -191,7 +191,7 @@ p { margin: 0; }
 .sp-table { display: flex; justify-content: center; align-items: center; gap: 18px; padding: 8px 0; }
 .sp-color { font-size: 13px; font-weight: 700; color: #fff; padding: 6px 10px; border-radius: 999px; }
 .sp-color.red { background: var(--red); } .sp-color.green { background: var(--green); }
-.sp-color.blue { background: var(--blue); } .sp-color.yellow { background: var(--yellow); color: #3a2a00; }
+.sp-color.blue { background: var(--blue); } .sp-color.yellow { background: var(--yellow); }
 .sp-log { text-align: center; font-size: 14px; color: var(--muted); min-height: 1.3em; }
 .sp > .btn { justify-self: center; }
 .sp-hand {
@@ -206,7 +206,7 @@ p { margin: 0; }
 .card.red { background: var(--red); }
 .card.green { background: var(--green); }
 .card.blue { background: var(--blue); }
-.card.yellow { background: var(--yellow); color: #3a2a00; text-shadow: none; }
+.card.yellow { background: var(--yellow); }
 .card.prism { background: conic-gradient(var(--red) 0 25%, var(--yellow) 0 50%, var(--green) 0 75%, var(--blue) 0); }
 .card.back { background: repeating-linear-gradient(45deg, #2b2547 0 6px, #3a3260 6px 12px); }
 .card-mid { font-size: 30px; }
@@ -236,7 +236,7 @@ p { margin: 0; }
 .color-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .swatch { border: 0; border-radius: 14px; padding: 22px 8px; color: #fff; font-weight: 700; font-size: 17px; }
 .swatch.red { background: var(--red); } .swatch.green { background: var(--green); }
-.swatch.blue { background: var(--blue); } .swatch.yellow { background: var(--yellow); color: #3a2a00; }
+.swatch.blue { background: var(--blue); } .swatch.yellow { background: var(--yellow); }
 
 .curtain { flex: 1; display: grid; align-content: center; justify-items: center; gap: 14px; text-align: center; min-height: 70vh; }
 .curtain-icon { font-size: 64px; }
@@ -392,6 +392,10 @@ body {
 .card { background-image: linear-gradient(160deg, rgba(255,255,255,.25), rgba(255,255,255,0) 45%); }
 .card.prism { background: conic-gradient(var(--red) 0 25%, var(--yellow) 0 50%, var(--green) 0 75%, var(--blue) 0); }
 .sp-hand .card { transition: transform .15s ease; }
+/* Spectra: a very light black outline keeps white numbers readable on every colour, yellow included */
+.card:not(.back), .swatch, .sp-color {
+  text-shadow: -1px -1px 0 rgba(0,0,0,.35), 1px -1px 0 rgba(0,0,0,.35), -1px 1px 0 rgba(0,0,0,.35), 1px 1px 0 rgba(0,0,0,.35);
+}
 .trick .pc.won { outline-color: #ffd36b; }
 
 /* tic-tac-toe strokes */
