@@ -5,8 +5,10 @@
 export const DUO = { id: 'duo', seats: 2, humans: [0, 1] };
 
 export class Match {
-  constructor(game, setup = null, rng = Math.random, level = 'normal') {
+  constructor(game, setup = null, rng = Math.random, level = 'normal', bestOf = 0) {
     this.game = game;
+    // 0 = keep playing rounds with a running score; 3 or 5 = a best-of match.
+    this.bestOf = [3, 5].includes(bestOf) ? bestOf : 0;
     this.level = level; // computer players: 'easy' | 'normal' | 'hard' | 'superhard'
     this.setup = setup || (game.setups && game.setups[0]) || DUO;
     this.rng = rng;
@@ -57,6 +59,19 @@ export class Match {
     return null;
   }
 
+  // Wins needed to take a best-of match (null when there is no match length).
+  get target() { return this.bestOf ? Math.ceil(this.bestOf / 2) : null; }
+
+  // Who took the best-of match: 0 or 1 (a person), 'bot', or null if still going.
+  get matchWinner() {
+    const t = this.target;
+    if (!t || this.state.winner === null) return null;
+    if (this.scores[0] >= t) return 0;
+    if (this.scores[1] >= t) return 1;
+    if (this.botWins >= t) return 'bot';
+    return null;
+  }
+
   // Is a computer player due to move?
   botTurn() {
     return this.state.winner === null && this.isBot(this.state.turn) && typeof this.game.bot === 'function';
@@ -75,6 +90,13 @@ export class Match {
 
   rematch() {
     if (this.state.winner === null) return 'Finish the round first.';
+    if (this.matchWinner !== null) {
+      // The match is decided: start a fresh one.
+      this.scores = [0, 0];
+      this.draws = 0;
+      this.botWins = 0;
+      this.round = 0;
+    }
     this.starter = 1 - this.starter;
     this._newRound();
     return null;
@@ -95,6 +117,8 @@ export class Match {
       botWins: this.botWins,
       team: this.team,
       round: this.round,
+      bestOf: this.bestOf,
+      matchWinner: this.matchWinner,
     };
   }
 }

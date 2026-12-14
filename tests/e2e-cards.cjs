@@ -59,6 +59,9 @@ async function step(p) {
   return click('.pc-hand .pc.ok');
 }
 
+// Open a game's setup page from the game list.
+const pick = (p, name) => p.click(`.tile-hit[aria-label="${name}"]`);
+
 async function playOut(pages, label, limit = 4000) {
   for (let i = 0; i < limit; i++) {
     if (await pages[0].locator('text=Play again').count()) return;
@@ -78,11 +81,12 @@ async function playOut(pages, label, limit = 4000) {
   console.log('paired ✓');
 
   // Spades, partners, with the guest choosing Hard computer players
-  await guest.click('.level:has-text("Hard")');
-  await guest.click('text=Spades');
-  await guest.click('text=Partners');
+  await pick(guest, 'Spades');
+  await guest.click('.choice:has-text("Partners")');
+  await guest.click('.seg-opt:text-is("Hard")');
+  await guest.click('.start');
   await host.waitForSelector('.spx'); await guest.waitForSelector('.spx');
-  await host.waitForSelector('.round:has-text("Hard")');
+  await host.waitForSelector('.game-meta:has-text("Hard")');
   console.log('level Hard shown on both phones ✓');
   await host.waitForTimeout(300);
   await host.screenshot({ path: SHOTS + '/spades-host.png' });
@@ -93,7 +97,7 @@ async function playOut(pages, label, limit = 4000) {
   // Hearts
   await host.click('text=Choose another game');
   await guest.waitForSelector('text=Pick a game');
-  await host.click('text=Hearts');
+  await pick(host, 'Hearts'); await host.click('.start');
   await guest.waitForSelector('.spx-hand');
   await guest.screenshot({ path: SHOTS + '/hearts-guest.png' });
   await playOut([host, guest], 'hearts');
@@ -102,8 +106,8 @@ async function playOut(pages, label, limit = 4000) {
   // Rummy with 2 computers
   await guest.click('text=Choose another game');
   await host.waitForSelector('text=Pick a game');
-  await host.click('text=Rummy');
-  await host.click('text=Us + 2 computers');
+  await pick(host, 'Rummy');
+  await host.click('.choice:has-text("Us + 2 computers")'); await host.click('.start');
   await guest.waitForSelector('.rummy');
   await playOut([host, guest], 'rummy');
   console.log('rummy ✓', await host.textContent('.status'), '|', await guest.textContent('.status'));
@@ -114,14 +118,14 @@ async function playOut(pages, label, limit = 4000) {
   const b = await chromium.launch();
   const p = await page(b, 'Asha');
   await p.click('text=Pass & play'); await p.click('text=Choose a game');
-  await p.click('text=Rummy'); await p.click('text=Us + 1 computer');
+  await pick(p, 'Rummy'); await p.click('.choice:has-text("Us + 1 computer")'); await p.click('.start');
   await p.waitForSelector('.curtain');
   await p.click('.curtain .btn.primary');
   await p.screenshot({ path: SHOTS + '/rummy-local.png' });
   await playOut([p], 'local rummy');
   console.log('pass & play rummy ✓', await p.textContent('.status'));
   // Pass & play hearts (curtains between the two people)
-  await p.click('text=Choose another game'); await p.click('text=Hearts');
+  await p.click('text=Choose another game'); await pick(p, 'Hearts'); await p.click('.start');
   await playOut([p], 'local hearts');
   console.log('pass & play hearts ✓', await p.textContent('.status'));
   await b.close();

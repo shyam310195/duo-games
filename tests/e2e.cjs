@@ -51,7 +51,9 @@ const args = ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-str
   await host.screenshot({ path: SHOTS + '/lobby.png' });
 
   // Guest picks tic-tac-toe; both switch.
-  await guest.click('text=Tic-Tac-Toe');
+  await guest.click('.tile-hit[aria-label="Tic-Tac-Toe"]');
+  await guest.screenshot({ path: SHOTS + '/setup.png' });
+  await guest.click('.start');
   await host.waitForSelector('.ttt');
   await guest.waitForSelector('.ttt');
   const cell = (p, i) => p.locator('.ttt-cell').nth(i).click();
@@ -74,7 +76,9 @@ const args = ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-str
   // Back to lobby, host picks Spectra.
   await host.click('text=‹');
   await guest.waitForSelector('text=Pick a game');
-  await host.click('text=Spectra');
+  await host.click('.tile-hit[aria-label="Spectra"]');
+  await host.click('.choice:has-text("Us two")');
+  await host.click('.start');
   await host.waitForSelector('.spx-hand');
   await guest.waitForSelector('.spx-hand');
   const handA = await host.locator('.spx-hand .card').count();

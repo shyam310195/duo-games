@@ -3,6 +3,7 @@ import { LEVELS } from './games/cards.js';
 import { capture, play, sweep } from './anim.js';
 import { sfx, soundOn, setSound } from './sound.js';
 import { Match } from './match.js';
+import { CATEGORIES, info, inCategory } from './catalog.js';
 
 const BOT_NAMES = ['🤖 Robo', '🤖 Pixel', '🤖 Byte'];
 // ?fast in the address makes computer players move instantly (used by tests).
@@ -30,11 +31,45 @@ function h(tag, props = {}, ...kids) {
 }
 
 let cleanup = [];
+// Screens are told apart by their title. A new title slides in: from the right
+// when going forward, from the left when going back to the screen before.
+// Redraws of the same screen (every move in a game) don't move at all.
+const trail = [];
 function screen(...kids) {
   cleanup.forEach((fn) => { try { fn(); } catch {} });
   cleanup = [];
+  const key = kids.find(Boolean)?.querySelector?.('h1, h2')?.textContent || '';
+  const same = trail[trail.length - 1] === key;
+  let back = false;
+  if (!same) {
+    document.querySelectorAll('.sheet:not(.lost)').forEach((e) => e.remove());
+    back = trail.length > 1 && trail[trail.length - 2] === key;
+    if (back) trail.pop(); else trail.push(key);
+    if (trail.length > 12) trail.shift();
+  }
   $app.replaceChildren(...kids.filter(Boolean));
-  window.scrollTo(0, 0);
+  if (!same) {
+    window.scrollTo(0, 0);
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      $app.animate([
+        { opacity: 0, transform: `translateX(${back ? -28 : 28}px)` },
+        { opacity: 1, transform: 'none' },
+      ], { duration: 260, easing: 'cubic-bezier(.2,.8,.2,1)' });
+    }
+  }
+}
+
+// A bottom sheet that slides up. Returns { el, close }.
+function openSheet(...kids) {
+  const box = h('div', { class: 'sheet-box', role: 'dialog', 'aria-modal': 'true' }, h('div', { class: 'grabber' }), ...kids);
+  const el = h('div', { class: 'sheet' }, box);
+  const close = () => {
+    el.classList.add('closing');
+    setTimeout(() => el.remove(), matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 200);
+  };
+  el.addEventListener('click', (e) => { if (e.target === el) close(); });
+  document.body.appendChild(el);
+  return { el, close };
 }
 
 let toastTimer;
@@ -51,6 +86,18 @@ const store = {
   get(k, d) { try { return JSON.parse(localStorage.getItem('duo.' + k)) ?? d; } catch { return d; } },
   set(k, v) { try { localStorage.setItem('duo.' + k, JSON.stringify(v)); } catch {} },
 };
+
+// ---------- look ----------
+// theme: 'auto' follows the phone's setting; 'light' or 'dark' fixes it.
+const darkQuery = matchMedia('(prefers-color-scheme: dark)');
+function applyTheme() {
+  const pick = store.get('theme', 'auto');
+  const dark = pick === 'dark' || (pick !== 'light' && darkQuery.matches);
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#14121f' : '#f6f4fb');
+}
+darkQuery.addEventListener?.('change', applyTheme);
+applyTheme();
 
 const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 const isIOS = () => /iP(hone|ad|od)/.test(navigator.userAgent) ||
@@ -109,6 +156,9 @@ function Home() {
       h('img', { class: 'logo', src: 'icons/icon.svg', alt: '' }),
       h('h1', {}, 'Duo Games'),
       h('p', { class: 'muted' }, 'Two players. No internet, no accounts.')),
+    h('div', { class: 'shelf', 'aria-hidden': 'true' },
+      ['connect4', 'spades', 'reversi', 'spectra', 'battleship'].map(getGame).filter(Boolean).map((g) => art(g, 'mini'))),
+    h('p', { class: 'muted small center shelf-cap' }, `${GAMES.length} games inside, from Tic-Tac-Toe to Cribbage`),
     h('label', { class: 'field' }, h('span', {}, 'Your name'), name),
     h('div', { class: 'stack' },
       h('button', { class: 'btn primary big', onclick: TwoPhones },
@@ -344,7 +394,7 @@ function onHostMessage(m) {
       keepAwake(true);
       if (S.match) pushGame(); else Lobby();
       break;
-    case 'pick': startGame(m.gameId, m.setupId, m.level); break;
+    case 'pick': startGame(m.gameId, m.setupId, m.level, m.bestOf); break;
     case 'action': {
       if (!S.match) return;
       const err = S.match.act(S.match.humans[1], m.a);
@@ -418,28 +468,179 @@ const hasBots = (g) => (g.setups || []).some((x) => botSeats(x) > 0);
 const LEVEL_IDS = LEVELS.map((l) => l.id);
 const myLevel = () => (LEVEL_IDS.includes(store.get('level')) ? store.get('level') : 'normal');
 
-function startGame(id, setupId, level) {
+// What each person last chose for a game, so its setup page opens the same way.
+const gameOpts = (id) => store.get('opts.' + id, {});
+
+function startGame(id, setupId, level, bestOf) {
   const game = getGame(id);
   if (!game) return;
   const setups = game.setups || [];
-  if (setups.length > 1 && !setupId) return chooseSetup(game);
   level = LEVEL_IDS.includes(level) ? level : myLevel();
-  if (S.mode === 'guest') return S.peer.send({ t: 'pick', gameId: id, setupId, level });
-  S.match = new Match(game, setups.find((x) => x.id === setupId) || setups[0], Math.random, level);
+  bestOf = [3, 5].includes(bestOf) ? bestOf : 0;
+  if (S.mode === 'guest') return S.peer.send({ t: 'pick', gameId: id, setupId, level, bestOf });
+  S.match = new Match(game, setups.find((x) => x.id === setupId) || setups[0], Math.random, level, bestOf);
   S.revealedFor = null;
   pushGame();
 }
 
-function chooseSetup(game) {
-  const sheet = h('div', { class: 'sheet' },
-    h('div', { class: 'sheet-box' },
-      h('h3', {}, game.name),
-      h('p', { class: 'muted small' }, 'How do you want to play?'),
-      game.setups.map((x) => h('button', {
-        class: 'btn big', onclick: () => { sheet.remove(); startGame(game.id, x.id); },
-      }, h('span', {}, x.label, h('small', {}, x.detail)))),
-      h('button', { class: 'btn ghost small', onclick: () => sheet.remove() }, 'Cancel')));
-  document.body.appendChild(sheet);
+// ---------- per-game setup page ----------
+// A row of choices that look like one control. options: [{ id, label }].
+function segmented(name, options, value, onPick) {
+  const row = h('div', { class: 'seg', role: 'radiogroup', 'aria-label': name });
+  const draw = (v) => row.replaceChildren(...options.map((o) => h('button', {
+    class: `seg-opt ${o.id === v ? 'on' : ''}`, role: 'radio', 'aria-checked': String(o.id === v),
+    onclick: () => { if (o.id !== v) { sfx('tap'); onPick(o.id); draw(o.id); } },
+  }, o.label)));
+  draw(value);
+  return row;
+}
+
+function optionRow(title, sub, control) {
+  return h('div', { class: 'opt-row' },
+    h('div', { class: 'opt-head' }, h('b', {}, title), sub ? h('small', { class: 'muted' }, sub) : null),
+    control);
+}
+
+function rulesBlock(game, open) {
+  const rules = info(game).rules;
+  if (!rules.length) return null;
+  return h('details', { class: 'rules', open: open || null },
+    h('summary', {}, h('span', {}, 'How to play'), h('i', { class: 'chev', 'aria-hidden': 'true' })),
+    h('ol', {}, rules.map((r) => h('li', {}, r))));
+}
+
+function art(game, cls = '') {
+  const meta = info(game);
+  const e = h('div', { class: `art ${cls}` });
+  e.style.setProperty('--t1', meta.tint[0]);
+  e.style.setProperty('--t2', meta.tint[1]);
+  e.innerHTML = meta.art;
+  return e;
+}
+
+function GameSetup(id) {
+  const game = getGame(id);
+  if (!game) return Lobby();
+  const meta = info(game);
+  const setups = game.setups || [];
+  const saved = gameOpts(id);
+  const o = {
+    setupId: setups.some((x) => x.id === saved.setupId) ? saved.setupId : setups[0]?.id,
+    level: LEVEL_IDS.includes(saved.level) ? saved.level : myLevel(),
+    bestOf: [0, 3, 5].includes(saved.bestOf) ? saved.bestOf : 0,
+  };
+  const save = () => store.set('opts.' + id, o);
+  const net = S.mode !== 'local';
+
+  const skillSlot = h('div');
+  const drawSkill = () => {
+    const x = setups.find((y) => y.id === o.setupId);
+    skillSlot.replaceChildren(x && botSeats(x) > 0
+      ? optionRow('Computer skill', LEVEL_HINT[o.level],
+        segmented('Computer skill', LEVELS, o.level, (v) => { o.level = v; save(); drawSkill(); }))
+      : '');
+  };
+  drawSkill();
+
+  const who = setups.length > 1 ? optionRow('Who’s playing', null,
+    h('div', { class: 'choices', role: 'radiogroup', 'aria-label': 'Who’s playing' }, setups.map((x) => {
+      const b = h('button', {
+        class: `choice ${x.id === o.setupId ? 'on' : ''}`, role: 'radio', 'aria-checked': String(x.id === o.setupId),
+        onclick: () => {
+          o.setupId = x.id; save(); sfx('tap');
+          b.parentElement.querySelectorAll('.choice').forEach((c) => {
+            const on = c === b; c.classList.toggle('on', on); c.setAttribute('aria-checked', String(on));
+          });
+          drawSkill();
+        },
+      }, h('i', { class: 'radio', 'aria-hidden': 'true' }), h('span', {}, h('b', {}, x.label), h('small', {}, x.detail)));
+      return b;
+    }))) : null;
+
+  const matchSub = (n) => (n ? `First to ${Math.ceil(n / 2)} wins takes the match` : 'Keep a running score');
+  const matchHint = h('small', { class: 'muted' }, matchSub(o.bestOf));
+  const matchRow = h('div', { class: 'opt-row' },
+    h('div', { class: 'opt-head' }, h('b', {}, 'Match'), matchHint),
+    segmented('Match', [{ id: 0, label: 'Open play' }, { id: 3, label: 'Best of 3' }, { id: 5, label: 'Best of 5' }], o.bestOf,
+      (v) => { o.bestOf = v; save(); matchHint.textContent = matchSub(v); }));
+
+  const fav = favButton(id, 'fav-big');
+  screen(
+    topbar(game.name, Lobby, settingsButton()),
+    h('div', { class: 'setup-hero' },
+      art(game, 'big'),
+      h('div', { class: 'hero-tags' },
+        h('span', { class: 'chip-s' }, meta.cat === 'cards' ? '🃏 Card game' : '♟️ Board game'),
+        meta.time ? h('span', { class: 'chip-s' }, `⏱ ${meta.time}`) : null,
+        hasBots(game) ? h('span', { class: 'chip-s' }, '🤖 Computer players') : null),
+      fav),
+    h('p', { class: 'lead setup-blurb' }, game.blurb),
+    h('div', { class: 'opts' }, who, skillSlot, matchRow),
+    rulesBlock(game, !store.get('played', []).includes(id)),
+    h('div', { class: 'start-bar' },
+      h('button', {
+        class: 'btn primary big start', onclick: () => {
+          sfx('tap');
+          rememberPlayed(id);
+          startGame(id, o.setupId, o.level, o.bestOf);
+        },
+      }, `Start ${game.name}`),
+      net ? h('p', { class: 'muted small center' }, 'Both phones switch to the game when you start.') : null),
+  );
+}
+
+const LEVEL_HINT = {
+  easy: 'Relaxed. Good for learning the game.',
+  normal: 'Plays sensibly but makes mistakes.',
+  hard: 'Plays well, using only what it can see.',
+  superhard: 'Its best play, and it learns from your games.',
+};
+
+function rememberPlayed(id) {
+  store.set('recent', [id, ...store.get('recent', []).filter((x) => x !== id)].slice(0, 6));
+  const played = store.get('played', []);
+  if (!played.includes(id)) store.set('played', [...played, id]);
+}
+
+const isFav = (id) => store.get('favs', []).includes(id);
+function favButton(id, cls = '') {
+  const b = h('button', { class: `fav ${cls}` });
+  const draw = () => {
+    const on = isFav(id);
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-pressed', String(on));
+    b.setAttribute('aria-label', on ? 'Remove from favourites' : 'Add to favourites');
+    b.textContent = on ? '★' : '☆';
+  };
+  b.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const favs = store.get('favs', []);
+    store.set('favs', isFav(id) ? favs.filter((x) => x !== id) : [...favs, id]);
+    sfx('tap');
+    draw();
+    b.animate([{ transform: 'scale(1.35)' }, { transform: 'none' }], { duration: 260, easing: 'ease-out' });
+  });
+  draw();
+  return b;
+}
+
+// ---------- settings ----------
+function settingsButton() {
+  return h('button', { class: 'icon-btn gear', 'aria-label': 'Settings', onclick: Settings }, '⚙︎');
+}
+
+function Settings() {
+  const theme = store.get('theme', 'auto');
+  const { close } = openSheet(
+    h('h3', {}, 'Settings'),
+    h('div', { class: 'opts' },
+      optionRow('Sound effects', null, soundToggle()),
+      optionRow('Appearance', null, segmented('Appearance',
+        [{ id: 'auto', label: 'Auto' }, { id: 'light', label: 'Light' }, { id: 'dark', label: 'Dark' }], theme,
+        (v) => { store.set('theme', v); applyTheme(); })),
+      optionRow('Default computer skill', 'Used for games you haven’t set up yet',
+        segmented('Default computer skill', LEVELS, myLevel(), (v) => store.set('level', v)))),
+    h('button', { class: 'btn primary', onclick: () => close() }, 'Done'));
 }
 
 function toLobby() {
@@ -473,6 +674,20 @@ function LocalSetup() {
 }
 
 // ---------- lobby ----------
+function gameTile(g, small) {
+  const meta = info(g);
+  return h('div', { class: `game-tile ${small ? 'small' : ''}` },
+    h('button', { class: 'tile-hit', 'aria-label': g.name, onclick: () => GameSetup(g.id) }),
+    art(g),
+    h('div', { class: 'tile-text' },
+      h('b', {}, g.name),
+      small ? null : h('small', {}, g.blurb),
+      small ? null : h('span', { class: 'tile-tags' },
+        meta.time ? h('span', {}, meta.time) : null,
+        hasBots(g) ? h('span', {}, '🤖') : null)),
+    small ? null : favButton(g.id));
+}
+
 function Lobby() {
   S.screenKey = null;
   S.prevView = null;
@@ -483,44 +698,53 @@ function Lobby() {
     Home();
   };
   const partner = net ? S.names[1 - S.me] : null;
+  const cat = store.get('cat', 'all');
+
+  const grid = h('div', { class: 'games' });
+  const recentBox = h('div');
+  const drawGames = (c) => {
+    const favs = store.get('favs', []);
+    const list = GAMES.filter((g) => (c === 'fav' ? favs.includes(g.id) : inCategory(g, c)));
+    // Favourites first, otherwise in the usual order.
+    list.sort((a, b) => (favs.includes(b.id) ? 1 : 0) - (favs.includes(a.id) ? 1 : 0));
+    grid.replaceChildren(...(list.length ? list.map((g) => gameTile(g))
+      : [h('p', { class: 'muted center empty' }, 'Tap ☆ on a game to add it here.')]));
+    const recent = store.get('recent', []).map(getGame).filter(Boolean).slice(0, 4);
+    recentBox.replaceChildren(c === 'all' && recent.length > 1
+      ? h('section', { class: 'recent' }, h('h3', { class: 'section' }, 'Recently played'),
+        h('div', { class: 'recent-row' }, recent.map((g) => gameTile(g, true))))
+      : '');
+  };
+  const chips = segmented('Game type',
+    [...CATEGORIES, { id: 'fav', label: '★' }], cat, (c) => {
+      store.set('cat', c);
+      drawGames(c);
+      grid.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 220, easing: 'ease-out' });
+    });
+  chips.classList.add('chips');
+  drawGames(cat);
+
   screen(
-    topbar(net ? 'Connected' : 'Pass & play', leave),
+    topbar('Pick a game', leave, settingsButton()),
     net
       ? h('p', { class: 'pill ok' }, h('span', { class: 'dot' }), ` Playing with ${partner}`)
       : h('p', { class: 'pill' }, `${S.names[0]} vs ${S.names[1]}`),
-    levelPicker(),
-    soundToggle(),
-    h('h3', { class: 'section' }, 'Pick a game'),
-    h('div', { class: 'games' }, GAMES.map((g) =>
-      h('button', { class: 'game-tile', onclick: () => startGame(g.id) },
-        h('span', { class: 'game-icon' }, g.icon),
-        h('span', { class: 'game-text' }, h('b', {}, g.name), h('small', {}, g.blurb),
-          g.setups ? h('small', { class: 'tag' }, g.setups.some((x) => x.seats > 2) ? '🤖 with computer players'
-            : hasBots(g) ? '🤖 or team up vs the computer' : '') : null)))),
+    recentBox,
+    chips,
+    grid,
     net ? h('p', { class: 'muted small center' }, 'Either of you can pick. Both phones switch to the game.') : null,
   );
 }
 
 function soundToggle() {
-  const b = h('button', { class: 'level-box sound-toggle', 'aria-pressed': String(soundOn()) });
+  const b = h('button', { class: 'sound-toggle', 'aria-label': 'Sound effects', 'aria-pressed': String(soundOn()) });
   const draw = () => {
     b.setAttribute('aria-pressed', String(soundOn()));
-    b.replaceChildren(h('span', { class: 'muted small' }, soundOn() ? '🔊 Sound effects' : '🔇 Sound effects'),
-      h('span', { class: `switch ${soundOn() ? 'on' : ''}` }, h('i')));
+    b.replaceChildren(h('span', { class: `switch ${soundOn() ? 'on' : ''}` }, h('i')));
   };
   b.addEventListener('click', () => { setSound(!soundOn()); draw(); sfx('tap'); });
   draw();
   return b;
-}
-
-function levelPicker() {
-  const row = h('div', { class: 'levels', role: 'radiogroup', 'aria-label': 'Computer players' });
-  const draw = () => row.replaceChildren(...LEVELS.map((l) => h('button', {
-    class: `level ${myLevel() === l.id ? 'on' : ''}`, role: 'radio', 'aria-checked': String(myLevel() === l.id),
-    onclick: () => { store.set('level', l.id); draw(); },
-  }, l.label)));
-  draw();
-  return h('div', { class: 'level-box' }, h('span', { class: 'muted small' }, '🤖 Computer players'), row);
 }
 
 function confirmLeave() {
@@ -613,16 +837,37 @@ function GameScreen() {
   S.screenKey = screenKey;
   S.prevView = { v, me, round: snap.round, gameId: snap.gameId };
 
+  const withBots = hasBots(game) && botSeats({ seats: snap.seats || 2, humans: snap.humans || [0, 1] }) > 0;
+  const metaLine = h('p', { class: 'game-meta' },
+    h('span', {}, `Round ${snap.round}`),
+    snap.bestOf ? h('span', {}, `Best of ${snap.bestOf}`) : null,
+    withBots ? h('span', {}, `🤖 ${LEVELS.find((l) => l.id === snap.level)?.label || ''}`) : null);
+
+  // A best-of match that has just been decided gets its own result card.
+  const mw = snap.matchWinner ?? null;
+  let matchCard = null;
+  if (over && mw !== null) {
+    const humansWon = mw !== 'bot';
+    const who = mw === 'bot' ? (names.find((_, s2) => !humans.includes(s2)) || 'The computer')
+      : snap.team ? (local ? `${S.names[0]} & ${S.names[1]}` : 'You two') : label(mw);
+    const youWon = humansWon && (snap.team || local || humans[mw] === me);
+    const tally = snap.team ? `${snap.scores[0]}–${snap.botWins}` : `${snap.scores[0]}–${snap.scores[1]}`;
+    matchCard = h('div', { class: `match-card ${youWon ? 'won' : ''}` },
+      h('div', { class: 'trophy', 'aria-hidden': 'true' }, youWon ? '🏆' : mw === 'bot' ? '🤖' : '🏅'),
+      h('h3', {}, `${who} ${who === 'You' || who === 'You two' || / & /.test(who) ? 'win' : 'wins'} the match`),
+      h('p', { class: 'muted' }, `Best of ${snap.bestOf} · ${tally}`));
+  }
+
   screen(
-    topbar(game.name, toLobby, h('span', { class: 'round' },
-      hasBots(game) && botSeats({ seats: snap.seats || 2, humans: snap.humans || [0, 1] }) > 0
-        ? `🤖 ${LEVELS.find((l) => l.id === snap.level)?.label || ''} · R${snap.round}` : `Round ${snap.round}`)),
+    topbar(game.name, toLobby, h('button', { class: 'icon-btn help', 'aria-label': 'How to play', onclick: () => showRules(game) }, '?')),
     score,
     botScore,
+    metaLine,
     h('p', { class: `status ${over ? 'over' : canAct || local ? 'mine' : ''}` }, status),
     board,
-    over ? h('div', { class: 'stack' },
-      h('button', { class: 'btn primary big', onclick: rematch }, 'Play again'),
+    over ? h('div', { class: 'stack end-actions' },
+      matchCard,
+      h('button', { class: 'btn primary big', onclick: rematch }, matchCard ? 'New match' : 'Play again'),
       h('button', { class: 'btn ghost small', onclick: toLobby }, 'Choose another game')) : null,
   );
   play($app, before);
@@ -644,6 +889,13 @@ function GameScreen() {
     if (canAct && !(prev.v.turn === me && prev.me === me) && !local) sfx('turn');
     else sfx('card');
   }
+}
+
+function showRules(game) {
+  const { close } = openSheet(
+    h('h3', {}, game.name),
+    rulesBlock(game, true) || h('p', { class: 'muted' }, game.blurb),
+    h('button', { class: 'btn primary', onclick: () => close() }, 'Got it'));
 }
 
 function Curtain(name, onReady) {
