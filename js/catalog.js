@@ -36,6 +36,27 @@ const spCard = (x, y, fill, label, tilt) => `<g transform="rotate(${tilt} ${x + 
   <text x="${x + 15}" y="${y + 27}" font-size="15" font-weight="900" text-anchor="middle" fill="#fff" stroke="rgba(0,0,0,.35)" stroke-width=".6" font-family="system-ui">${label}</text></g>`;
 
 const ART = {
+  yacht: svg(`${[[22, 30, 5, -12], [46, 22, 5, 6], [70, 34, 5, -4], [92, 24, 2, 14]].map(([x, y, f, t]) => `<g transform="rotate(${t} ${x + 11} ${y + 11})"><rect x="${x}" y="${y}" width="22" height="22" rx="5" fill="#fff" stroke="rgba(0,0,0,.15)"/>${({ 5: [[5, 5], [17, 5], [11, 11], [5, 17], [17, 17]], 2: [[6, 6], [16, 16]] })[f].map(([a, b]) => `<circle cx="${x + a}" cy="${y + b}" r="2.4" fill="${INK}"/>`).join('')}</g>`).join('')}
+    <rect x="30" y="58" width="60" height="14" rx="4" fill="${CREAM}" opacity=".9"/><text x="60" y="69" font-size="9" font-weight="800" text-anchor="middle" fill="${INK}" font-family="system-ui">YACHT · 50</text>`),
+  backgammon: svg(`<rect x="12" y="8" width="96" height="64" rx="6" fill="#e9d4a8" stroke="#6b3f1f" stroke-width="4"/><rect x="57" y="8" width="6" height="64" fill="#6b3f1f"/>
+    ${[0, 1, 2, 3, 4, 5, 6, 7].map((k) => { const x = 16 + k * 10.5 + (k > 3 ? 7 : 0); return `<path d="M${x} 10l4.5 26l4.5-26z" fill="${k % 2 ? '#2d4b6e' : '#a6472e'}"/><path d="M${x} 70l4.5-26l4.5 26z" fill="${k % 2 ? '#a6472e' : '#2d4b6e'}"/>`; }).join('')}
+    ${[[20.5, 14], [20.5, 22], [94, 66], [94, 58], [83.5, 66]].map(([x, y]) => disc(x, y, 4.2, P0)).join('')}${[[31, 14], [73, 66], [73, 58]].map(([x, y]) => disc(x, y, 4.2, P1)).join('')}
+    <rect x="44" y="34" width="12" height="12" rx="3" fill="#fff"/><rect x="64" y="36" width="12" height="12" rx="3" fill="#fff"/>${disc(50, 40, 1.6, INK)}${disc(67, 39, 1.4, INK)}${disc(73, 45, 1.4, INK)}`),
+  dominoes: svg(`${[[18, 34, 6, 3, -4], [48, 34, 3, 3, 0], [78, 34, 3, 5, 4]].map(([x, y, a, b, t]) => `<g transform="rotate(${t} ${x + 13} ${y + 7})"><rect x="${x}" y="${y}" width="28" height="15" rx="3" fill="${CREAM}" stroke="rgba(0,0,0,.15)"/><line x1="${x + 14}" y1="${y + 2}" x2="${x + 14}" y2="${y + 13}" stroke="rgba(0,0,0,.3)"/>${[[a, x], [b, x + 14]].map(([n, ox]) => ({ 3: [[3, 3], [7, 7.5], [11, 12]], 5: [[3, 3], [11, 3], [7, 7.5], [3, 12], [11, 12]], 6: [[3, 3], [11, 3], [3, 7.5], [11, 7.5], [3, 12], [11, 12]] })[n].map(([px, py]) => `<circle cx="${ox + px}" cy="${y + py}" r="1.3" fill="${INK}"/>`).join('')).join('')}</g>`).join('')}
+    <g transform="rotate(-70 50 22)"><rect x="40" y="10" width="15" height="28" rx="3" fill="#3b2f8f" stroke="#fff"/></g>`),
+  go: svg(`<rect x="22" y="6" width="76" height="68" rx="5" fill="#e2b265"/>
+    <g stroke="rgba(70,40,10,.6)" stroke-width="1">${[0, 1, 2, 3, 4, 5, 6].map((i) => `<line x1="28" y1="${12 + i * 9.33}" x2="92" y2="${12 + i * 9.33}"/><line x1="${28 + i * 10.67}" y1="12" x2="${28 + i * 10.67}" y2="68"/>`).join('')}</g>
+    ${[[2, 2], [3, 2], [2, 3], [4, 4], [1, 4]].map(([c, r]) => disc(28 + c * 10.67, 12 + r * 9.33, 4.4, '#111')).join('')}
+    ${[[3, 3], [4, 3], [3, 4], [5, 2], [4, 5]].map(([c, r]) => disc(28 + c * 10.67, 12 + r * 9.33, 4.4, '#f6f3ec', 'stroke="rgba(0,0,0,.25)"')).join('')}`),
+  morris: svg(`<g fill="none" stroke="${CREAM}" stroke-width="2" opacity=".85"><rect x="26" y="6" width="68" height="68"/><rect x="38" y="18" width="44" height="44"/><rect x="50" y="30" width="20" height="20"/><path d="M60 6v24M60 50v24M26 40h24M70 40h24"/></g>
+    ${[[26, 6], [60, 6], [38, 62], [82, 40]].map(([x, y]) => disc(x, y, 5.5, P0, 'stroke="#fff" stroke-width="1.5"')).join('')}${[[94, 74], [50, 30], [70, 50], [26, 40]].map(([x, y]) => disc(x, y, 5.5, '#1fa3c9', 'stroke="#fff" stroke-width="1.5"')).join('')}`),
+  hex: svg(`${Array.from({ length: 5 }, (_, r) => Array.from({ length: 5 }, (_, c) => {
+      const x = 26 + c * 13 + r * 6.5, y = 12 + r * 11.5;
+      const own = { '1,1': 0, '2,1': 0, '2,2': 0, '3,2': 0, '1,3': 1, '2,3': 1, '0,2': 1, '4,1': 1 }[`${c},${r}`];
+      const fill = own === 0 ? P0 : own === 1 ? '#1fa3c9' : 'rgba(255,255,255,.2)';
+      return `<path d="M${x} ${y - 7}l6 3.5v7l-6 3.5l-6-3.5v-7z" fill="${fill}"/>`;
+    }).join('')).join('')}
+    <path d="M20 4h66" stroke="${P0}" stroke-width="3"/><path d="M46 74h66" stroke="${P0}" stroke-width="3"/>`),
   tictactoe: svg(`
     <g stroke="rgba(255,255,255,.55)" stroke-width="3" stroke-linecap="round">
       <line x1="50" y1="10" x2="50" y2="70"/><line x1="70" y1="10" x2="70" y2="70"/>
@@ -95,6 +116,8 @@ const ART = {
 };
 
 const TINT = {
+  yacht: ['#e8564a', '#a82d26'], backgammon: ['#8c5a2e', '#53321a'], dominoes: ['#34495e', '#1b2836'],
+  go: ['#b8894a', '#7a5524'], morris: ['#a0703e', '#64421f'], hex: ['#475fd1', '#26338a'],
   tictactoe: ['#7b5cff', '#4b33c7'], ultimate: ['#5f6bff', '#3440b8'], gomoku: ['#c98a3c', '#8d5a1e'],
   connect4: ['#3f7cf0', '#2448a6'], reversi: ['#2a9c74', '#13664a'], dots: ['#ff8a5c', '#d0533a'],
   mancala: ['#c27b43', '#7c4a22'], battleship: ['#1f78b4', '#0d3f66'], spectra: ['#ff6b8a', '#b3366a'],
@@ -104,21 +127,63 @@ const TINT = {
 };
 
 const CAT = {
+  yacht: 'board', backgammon: 'board', dominoes: 'board', go: 'board', morris: 'board', hex: 'board',
   tictactoe: 'board', ultimate: 'board', gomoku: 'board', connect4: 'board', reversi: 'board', dots: 'board',
   mancala: 'board', battleship: 'board',
   spectra: 'cards', spades: 'cards', hearts: 'cards', rummy: 'cards', gin: 'cards', crazy8: 'cards',
   cribbage: 'cards', war: 'cards', speed: 'cards',
 };
-const QUICK = new Set(['tictactoe', 'connect4', 'dots', 'crazy8', 'war', 'speed', 'spectra']);
+const QUICK = new Set(['hex', 'dominoes', 'tictactoe', 'connect4', 'dots', 'crazy8', 'war', 'speed', 'spectra']);
 
 // Typical length of one game, shown on the setup page.
 const TIME = {
+  yacht: '15 min', backgammon: '15 min', dominoes: '5 min', go: '15 min', morris: '10 min', hex: '5 min',
   tictactoe: '1 min', ultimate: '10 min', gomoku: '5 min', connect4: '3 min', reversi: '10 min', dots: '5 min',
   mancala: '8 min', battleship: '10 min', spectra: '5 min', spades: '25 min', hearts: '20 min', rummy: '10 min',
   gin: '20 min', crazy8: '5 min', cribbage: '25 min', war: '5 min', speed: '3 min',
 };
 
 const RULES = {
+  yacht: [
+    'On your turn, roll all five dice. Tap dice to keep them, then roll the rest again. You get three rolls in all.',
+    'Then score the dice in one empty box on your card. If they don\'t fit anywhere well, take a zero somewhere.',
+    'Ones to Sixes add up that number. Full house and Choice score the total. Four of a kind scores the four dice.',
+    'A straight scores 30, and five of a kind (a Yacht) scores 50.',
+    'After twelve turns each, the higher total wins.',
+  ],
+  backgammon: [
+    'Each of you moves 15 checkers round the board to your home (points 1 to 6), then bears them off.',
+    'Roll two dice and move one checker per die. A double lets you move four times.',
+    'You can\'t land on a point with two or more of their checkers. Land on a lone one to hit it to the bar.',
+    'A checker on the bar must come back in on their home side before you move anything else.',
+    'Use both dice if you can. If only one can be used, it must be the larger. First to bear off all 15 wins.',
+  ],
+  dominoes: [
+    'You each start with 7 tiles from a double-six set. The rest are the boneyard.',
+    'Play a tile that matches the number on either open end of the line.',
+    'Nothing fits? Draw from the boneyard until something does. If it\'s empty, pass.',
+    'The first to play their last tile wins. If nobody can play, the lighter hand (fewest pips) wins.',
+  ],
+  go: [
+    'Take turns placing a stone on any empty point. Black goes first.',
+    'Stones joined along the lines form a group. A group with no empty points next to it is captured.',
+    'You can\'t fill your own group\'s last liberty, or repeat an earlier position (ko).',
+    'Pass when there\'s nothing useful left. Two passes in a row end the game.',
+    'Score your stones plus the empty areas only you surround. White gets 6.5 extra. Capture dead stones before passing.',
+  ],
+  morris: [
+    'Each of you has nine pieces. First, take turns placing them on empty points.',
+    'Then take turns sliding a piece along a line to a free neighbouring point.',
+    'Three in a row along a line is a mill. Each new mill lets you take one of their pieces (not one in a mill, unless they all are).',
+    'With only three pieces left, you can jump to any free point.',
+    'Leave them with two pieces, or with no move, to win.',
+  ],
+  hex: [
+    'Take turns placing a stone on any empty hexagon.',
+    'The first player links top to bottom, the other left to right. Matching coloured edges show your sides.',
+    'Hex never ends in a draw: someone always gets through.',
+    'Going first is a big advantage, so after the first stone the second player may swap and take it over.',
+  ],
   tictactoe: [
     'Take turns putting your mark in an empty square.',
     'Three of your marks in a row, across, down or diagonal, wins.',

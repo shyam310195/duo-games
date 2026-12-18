@@ -593,7 +593,7 @@ const LEVEL_HINT = {
   easy: 'Relaxed. Good for learning the game.',
   normal: 'Plays sensibly but makes mistakes.',
   hard: 'Plays well, using only what it can see.',
-  superhard: 'Its best play, and it learns from your games.',
+  superhard: 'Its strongest play. In many games it also learns from yours.',
 };
 
 function rememberPlayed(id) {
@@ -931,6 +931,6 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
 window.addEventListener('pagehide', () => S.peer?.close());
 
 // Exposed for automated tests only.
-window.__duo = { S };
+window.__duo = { S, redraw: () => GameScreen() };
 
 Home();
