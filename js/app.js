@@ -535,7 +535,9 @@ function GameSetup(id) {
   const skillSlot = h('div');
   const drawSkill = () => {
     const x = setups.find((y) => y.id === o.setupId);
-    skillSlot.replaceChildren(x && botSeats(x) > 0
+    skillSlot.replaceChildren(x && botSeats(x) > 0 && game.fixedBot
+      ? optionRow('Computer player', game.fixedBot, '')
+      : x && botSeats(x) > 0
       ? optionRow('Computer skill', LEVEL_HINT[o.level],
         segmented('Computer skill', LEVELS, o.level, (v) => { o.level = v; save(); drawSkill(); }))
       : '');

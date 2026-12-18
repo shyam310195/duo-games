@@ -2,7 +2,7 @@
 // drawing of the board or cards, and a short "How to play". Kept apart from the
 // game modules so the rules code stays about rules.
 //
-//   cat:   'board' | 'cards'      quick: true for games that take a few minutes
+//   cat:   'board' | 'cards' | 'words'     quick: true for games that take a few minutes
 //   tint:  two colours for the tile background
 //   art:   SVG markup (viewBox 0 0 120 80) drawn on the tile and setup page
 //   rules: short sentences, shown under "How to play"
@@ -99,6 +99,22 @@ const ART = {
     <rect x="32" y="18" width="34" height="8" rx="4" fill="#9fb3c8"/><rect x="74" y="35" width="8" height="26" rx="4" fill="#9fb3c8"/>
     ${disc(37, 22, 3.4, P0)}${disc(49, 22, 3.4, P0)}${disc(78, 50, 3.4, P0)}
     ${[[30, 55], [56, 45], [90, 16]].map(([x, y]) => disc(x, y, 2.6, '#fff', 'opacity=".8"')).join('')}`),
+  holdem: svg(`${card(30, 18, 'A', '♠', -8)}${card(52, 18, 'A', '♥', 8)}
+    ${[0, 1, 2, 3].map((i) => `<ellipse cx="92" cy="${62 - i * 4}" rx="11" ry="4" fill="${i % 2 ? '#fff' : '#e53935'}" stroke="rgba(0,0,0,.25)"/>`).join('')}
+    ${[0, 1, 2].map((i) => `<ellipse cx="20" cy="${64 - i * 4}" rx="9" ry="3.4" fill="${i % 2 ? '#fff' : '#1e6fe0'}" stroke="rgba(0,0,0,.25)"/>`).join('')}`),
+  blackjack: svg(`${card(28, 20, 'A', '♣', -10)}${card(52, 20, 'K', '♦', 8)}
+    <circle cx="96" cy="26" r="13" fill="#ffd36b"/><text x="96" y="31" font-size="13" font-weight="900" text-anchor="middle" fill="${INK}" font-family="system-ui">21</text>`),
+  wordduel: svg(`${[['C', 0], ['R', 1], ['A', 2], ['N', 0], ['E', 1]].map(([l, k], i) => `<rect x="${12 + i * 20}" y="16" width="17" height="17" rx="3" fill="${['#6aaa64', '#c9b458', 'rgba(255,255,255,.25)'][k]}"/><text x="${20.5 + i * 20}" y="29" font-size="11" font-weight="900" text-anchor="middle" fill="#fff" font-family="system-ui">${l}</text>`).join('')}
+    ${[0, 1, 2, 3, 4].map((i) => `<rect x="${12 + i * 20}" y="40" width="17" height="17" rx="3" fill="#6aaa64"/>`).join('')}
+    ${['S', 'L', 'A', 'T', 'E'].map((l, i) => `<text x="${20.5 + i * 20}" y="53" font-size="11" font-weight="900" text-anchor="middle" fill="#fff" font-family="system-ui">${l}</text>`).join('')}`),
+  hangman: svg(`<path d="M22 70h36M32 70V10h30v8" stroke="#fff" stroke-width="3.5" fill="none" stroke-linecap="round"/>
+    <circle cx="62" cy="24" r="6" fill="none" stroke="#fff" stroke-width="3"/><path d="M62 30v16M62 36l-7 5M62 36l7 5" stroke="#fff" stroke-width="3" stroke-linecap="round"/>
+    ${['W', '', 'R', 'D'].map((l, i) => `<text x="${82 + i * 9}" y="62" font-size="11" font-weight="900" text-anchor="middle" fill="#ffd36b" font-family="system-ui">${l}</text><path d="M${78 + i * 9} 66h7" stroke="#fff" stroke-width="2"/>`).join('')}`),
+  gofish: svg(`${card(20, 22, '7', '♥', -10)}${card(40, 22, '7', '♠', 4)}
+    <path d="M80 40c8-10 22-10 28 0c-6 10-20 10-28 0zM80 40l-8-7v14z" fill="#ffd36b"/><circle cx="100" cy="38" r="2" fill="${INK}"/>`),
+  cheat: svg(`${cardBack(24, 26, -12)}${cardBack(42, 22, 0)}${cardBack(60, 26, 12)}
+    <rect x="66" y="6" width="46" height="20" rx="10" fill="#fff"/><path d="M74 24l-4 8 10-6z" fill="#fff"/>
+    <text x="89" y="20" font-size="10" font-weight="900" text-anchor="middle" fill="#d23b3b" font-family="system-ui">CHEAT!</text>`),
   spectra: svg(`${spCard(22, 22, '#e53935', '7', -16)}${spCard(40, 16, '#f7c51e', '+2', -5)}${spCard(58, 16, '#2e9e44', '⊘', 6)}${spCard(74, 22, '#1e6fe0', '3', 16)}`),
   spades: svg(fan([['A', '♠'], ['K', '♠'], ['Q', '♠'], ['J', '♠']])),
   hearts: svg(`${card(30, 22, 'Q', '♠', -12)}${card(56, 18, 'A', '♥', 8)}<text x="94" y="30" font-size="20" fill="#ff8f9e">♥</text><text x="18" y="70" font-size="14" fill="#ff8f9e">♥</text>`),
@@ -124,6 +140,8 @@ const TINT = {
   spades: ['#3a4266', '#1d2238'], hearts: ['#e84d6a', '#9e2440'], rummy: ['#2b8a6e', '#155744'],
   gin: ['#3c9d8f', '#1b5f56'], crazy8: ['#8e5bd6', '#5a2f9e'], cribbage: ['#b98149', '#6f4720'],
   war: ['#d94848', '#8e2323'], speed: ['#f0a020', '#b86a00'],
+  holdem: ['#1d8a4e', '#0f5530'], blackjack: ['#26734d', '#12422b'], wordduel: ['#4f9a56', '#2c6332'],
+  hangman: ['#5b6b8a', '#323d55'], gofish: ['#2a8fc9', '#165c87'], cheat: ['#9b3fb5', '#5f1f73'],
 };
 
 const CAT = {
@@ -132,8 +150,10 @@ const CAT = {
   mancala: 'board', battleship: 'board',
   spectra: 'cards', spades: 'cards', hearts: 'cards', rummy: 'cards', gin: 'cards', crazy8: 'cards',
   cribbage: 'cards', war: 'cards', speed: 'cards',
+  holdem: 'cards', blackjack: 'cards', gofish: 'cards', cheat: 'cards',
+  wordduel: 'words', hangman: 'words',
 };
-const QUICK = new Set(['hex', 'dominoes', 'tictactoe', 'connect4', 'dots', 'crazy8', 'war', 'speed', 'spectra']);
+const QUICK = new Set(['hex', 'dominoes', 'tictactoe', 'connect4', 'dots', 'crazy8', 'war', 'speed', 'spectra', 'hangman', 'wordduel', 'gofish', 'blackjack']);
 
 // Typical length of one game, shown on the setup page.
 const TIME = {
@@ -141,9 +161,44 @@ const TIME = {
   tictactoe: '1 min', ultimate: '10 min', gomoku: '5 min', connect4: '3 min', reversi: '10 min', dots: '5 min',
   mancala: '8 min', battleship: '10 min', spectra: '5 min', spades: '25 min', hearts: '20 min', rummy: '10 min',
   gin: '20 min', crazy8: '5 min', cribbage: '25 min', war: '5 min', speed: '3 min',
+  holdem: '20 min', blackjack: '5 min', wordduel: '5 min', hangman: '3 min', gofish: '8 min', cheat: '10 min',
 };
 
 const RULES = {
+  holdem: [
+    'Heads-up Texas Hold\'em with play chips. You each start with 200.',
+    'Each hand you get 2 private cards. Five shared cards come out in stages: 3, then 1, then 1.',
+    'Bet, call, check, raise or fold between stages. Blinds double every 8 hands.',
+    'Best five-card hand wins the pot. Take all the chips to win.',
+  ],
+  blackjack: [
+    'Both of you play against a computer dealer, with 100 chips each.',
+    'Bet, then try to get closer to 21 than the dealer without going over.',
+    'Hit for another card, stand to stop, or double your bet for one more card.',
+    'After 8 hands, whoever has more chips wins.',
+  ],
+  wordduel: [
+    'Each of you picks a secret five-letter word for the other to guess.',
+    'Take turns guessing. Green means right letter, right spot; yellow means the letter is elsewhere.',
+    'Fewest guesses wins. If the first player solves it, the second gets one last try to tie.',
+  ],
+  hangman: [
+    'One player sets a word; the other guesses letters.',
+    'Each wrong letter adds a piece to the drawing. Six wrong and you are out.',
+    'You can try to solve the whole word at any time, but a wrong guess costs a life.',
+    'Play together against the computer if you like: it sets the word.',
+  ],
+  gofish: [
+    'Ask the other player for a rank you hold. If they have any, they hand them all over and you go again.',
+    'If not, "Go fish!": draw a card. If it is the rank you asked for, go again.',
+    'Four of a kind makes a book. Most books when the cards run out wins.',
+  ],
+  cheat: [
+    'All the cards are dealt. Take turns playing 1 to 4 cards face down: aces, then 2s, up to kings and round again.',
+    'You can lie about what you played. The next player believes you or calls "Cheat!".',
+    'Caught lying? You take the pile. Called wrongly? The caller takes it.',
+    'First with no cards wins. A very long game ends with the fewest cards winning.',
+  ],
   yacht: [
     'On your turn, roll all five dice. Tap dice to keep them, then roll the rest again. You get three rolls in all.',
     'Then score the dice in one empty box on your card. If they don\'t fit anywhere well, take a zero somewhere.',
@@ -289,6 +344,7 @@ export const CATEGORIES = [
   { id: 'all', label: 'All' },
   { id: 'board', label: 'Board' },
   { id: 'cards', label: 'Cards' },
+  { id: 'words', label: 'Words' },
   { id: 'quick', label: 'Quick' },
 ];
 

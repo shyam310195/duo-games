@@ -64,6 +64,12 @@ import dominoes from './dominoes.js';
 import go from './go.js';
 import morris from './morris.js';
 import hex from './hex.js';
+import holdem from './holdem.js';
+import blackjack from './blackjack.js';
+import wordduel from './wordduel.js';
+import hangman from './hangman.js';
+import gofish from './gofish.js';
+import cheat from './cheat.js';
 import { installSuperHard } from '../ai/cardsuper.js';
 import { installSpectraBots } from '../ai/spectrabot.js';
 
@@ -74,5 +80,6 @@ export const GAMES = [
   tictactoe, ultimate, gomoku, connect4, reversi, dots, mancala, battleship,
   backgammon, go, morris, hex, yacht, dominoes,
   spectra, spades, hearts, rummy, gin, crazy8, cribbage, war, speed,
+  holdem, blackjack, gofish, cheat, wordduel, hangman,
 ];
 export const getGame = (id) => GAMES.find((g) => g.id === id);

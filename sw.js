@@ -1,6 +1,6 @@
 // Offline support: every file the app needs is cached on first visit.
 // Bump VERSION whenever any file changes so phones pick up the update.
-const VERSION = 'duo-v9';
+const VERSION = 'duo-v10';
 const FILES = [
   './',
   './index.html',
@@ -16,6 +16,14 @@ const FILES = [
   './js/games/go.js',
   './js/games/morris.js',
   './js/games/hex.js',
+  './css/games3.css',
+  './js/games/holdem.js',
+  './js/games/blackjack.js',
+  './js/games/wordduel.js',
+  './js/games/words5.js',
+  './js/games/hangman.js',
+  './js/games/gofish.js',
+  './js/games/cheat.js',
   './js/app.js',
   './js/match.js',
   './js/anim.js',
