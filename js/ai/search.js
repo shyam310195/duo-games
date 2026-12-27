@@ -21,6 +21,8 @@ export const WIN = 1e6;
 // Thinking time is multiplied by this (tests turn it down to run quickly).
 let pace = 1;
 export function setThinkTime(x) { pace = x; }
+// Milliseconds a computer may think, scaled the same way (for games with their own search).
+export const thinkMs = (ms) => ms * pace;
 
 export function search(g, root, { depth = 4, timeMs = 0, rootScores = false } = {}) {
   const me = g.mover(root);

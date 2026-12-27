@@ -8,7 +8,11 @@ export function headEl(left, right, goal) {
   const h = el('div', `dx-head${goal ? ' has-goal' : ''}`);
   const side = (x, cls) => { const d = el('div', `dx-score ${cls}`); d.append(el('b', null, String(x.value)), el('small', null, x.label)); return d; };
   h.append(side(left, 'us'));
-  if (goal) { const g = el('div', 'dx-goal'); g.append(el('small', null, 'GOAL'), el('b', null, String(goal))); h.append(g); }
+  // goal: a value shown under GOAL, or { label, value } for another heading.
+  if (goal) {
+    const [label, value] = typeof goal === 'object' ? [goal.label, goal.value] : ['GOAL', goal];
+    const g = el('div', 'dx-goal'); g.append(el('small', null, label), el('b', null, String(value))); h.append(g);
+  }
   else h.append(el('span'));
   h.append(side(right, 'them'));
   return h;
