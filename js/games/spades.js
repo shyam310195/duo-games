@@ -3,7 +3,7 @@
 // their combined bid. First team to TARGET wins.
 import {
   makeDeck, shuffle, followable, trickWinner, cardName, sortHand, cardEl,
-  el, trickEl, scoreTable,
+  el, trickEl, lastTrickThen, scoreTable,
   resetMemory, remember, unseen, isBoss, pickRandom,
 } from './cards.js';
 import { bigHandEl, sortBy, suitOrder } from './table.js';
@@ -240,7 +240,7 @@ export default {
   blurb: 'Bid and take tricks in teams. 4 seats with computer players.',
   players: '2 people + 2 computers',
   secret: true,
-  botDelay: (s) => (s.phase === 'bid' ? 700 : !s.trick.length && s.lastTrick ? 1700 : 750),
+  botDelay: (s) => (s.phase === 'bid' ? 700 : !s.trick.length && s.lastTrick ? 1500 : 750),
   setups: [
     { id: 'partners', label: 'Partners', detail: 'You two on one team against 2 computers', seats: 4, humans: [0, 2] },
     { id: 'rivals', label: 'Rivals', detail: 'Each of you teams up with a computer', seats: 4, humans: [0, 1] },
@@ -385,7 +385,9 @@ export default {
     };
     table.append(tag(partner, 'top'), tag(left, 'left'), tag(right, 'right'));
 
+    const wonText = () => `${v.lastTrick.winner === me ? 'You' : names[v.lastTrick.winner]} won the trick`;
     const center = el('div', 'spx-center');
+    center.dataset.o = 'deck'; // new hands are dealt from the middle
     if (v.phase === 'bid' && canAct) {
       center.append(bidPanel(v, send));
     } else if (v.phase === 'handover' || (v.winner !== null && v.lastHand)) {
@@ -399,11 +401,12 @@ export default {
         b.addEventListener('click', () => send({ type: 'next' }));
         panel.append(b);
       }
-      center.append(panel);
+      if (v.lastTrick) lastTrickThen(center, panel, v.lastTrick, v, ctx, wonText());
+      else center.append(panel);
     } else if (v.trick.length) {
       center.append(trickEl(v.trick, v, ctx));
     } else if (v.lastTrick) {
-      center.append(trickEl(v.lastTrick.cards, v, ctx, `${names[v.lastTrick.winner]} won the trick`, v.lastTrick.winner));
+      center.append(trickEl(v.lastTrick.cards, v, ctx, wonText(), v.lastTrick.winner));
     } else {
       const wait = el('div', 'spx-wait');
       wait.append(el('b', null, `Hand ${v.handNo}`), el('span', null, v.phase === 'bid' ? `${names[v.turn]} is bidding…` : ''));

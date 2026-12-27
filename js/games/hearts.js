@@ -3,7 +3,7 @@
 // moon" and everyone else gets 26. When someone reaches TARGET, lowest wins.
 import {
   makeDeck, shuffle, followable, trickWinner,
-  el, trickEl, scoreTable,
+  el, trickEl, lastTrickThen, scoreTable,
   resetMemory, remember, unseen, isBoss, pickRandom,
 } from './cards.js';
 import { headerEl, tableEl, badgeEl, seatTags, youEl, bigHandEl, sortBy, suitOrder, panelEl, goButton } from './table.js';
@@ -188,7 +188,7 @@ export default {
   icon: '♥',
   blurb: 'Dodge hearts and the Queen of spades. You two + 2 computers.',
   secret: true,
-  botDelay: (s) => (s.phase === 'pass' ? 250 : !s.trick.length && s.lastTrick ? 1700 : 750),
+  botDelay: (s) => (s.phase === 'pass' ? 250 : !s.trick.length && s.lastTrick ? 1500 : 750),
   setups: [
     { id: 'four', label: 'You two + 2 computers', detail: 'Everyone plays for themselves', seats: 4, humans: [0, 2] },
   ],
@@ -300,13 +300,17 @@ export default {
     ]);
     table.append(...seatTags(v, ctx, (s) => ({ title: 'Score', value: v.scores[s], sub: `+${v.taken[s]} hand`, cls: 'them' })));
 
+    const tookText = () => `${v.lastTrick.winner === me ? 'You' : names[v.lastTrick.winner]} took the trick`;
     const center = el('div', 'spx-center');
+    center.dataset.o = 'deck'; // new hands are dealt from the middle
     if (v.phase === 'handover' || (v.winner !== null && v.lastHand)) {
       const rows = [0, 1, 2, 3].map((s) => [s === me ? 'You' : names[s], v.lastHand.taken[s], '+' + v.lastHand.add[s], v.scores[s]]);
-      center.append(panelEl(v.winner !== null ? 'Final hand' : `Hand ${v.handNo} done`,
+      const panel = panelEl(v.winner !== null ? 'Final hand' : `Hand ${v.handNo} done`,
         v.lastHand.moon >= 0 ? el('p', 'spx-ask', `🌙 ${v.lastHand.moon === me ? 'You' : names[v.lastHand.moon]} shot the moon!`) : null,
         scoreTable(rows, ['', 'Took', 'Added', 'Total']),
-        v.phase === 'handover' ? goButton('Next hand', () => send({ type: 'next' })) : null));
+        v.phase === 'handover' ? goButton('Next hand', () => send({ type: 'next' })) : null);
+      if (v.lastTrick) lastTrickThen(center, panel, v.lastTrick, v, ctx, tookText());
+      else center.append(panel);
     } else if (passing && canAct) {
       const sel = passSel(v.hand);
       center.append(panelEl(`Hand ${v.handNo}`, el('div', 'spx-rule'),
@@ -316,7 +320,7 @@ export default {
     } else if (v.trick.length) {
       center.append(trickEl(v.trick, v, ctx));
     } else if (v.lastTrick) {
-      center.append(trickEl(v.lastTrick.cards, v, ctx, `${v.lastTrick.winner === me ? 'You' : names[v.lastTrick.winner]} took the trick`, v.lastTrick.winner));
+      center.append(trickEl(v.lastTrick.cards, v, ctx, tookText(), v.lastTrick.winner));
     } else {
       const wait = el('div', 'spx-wait');
       wait.append(el('b', null, `Hand ${v.handNo}`), el('span', null, passing ? `${names[v.turn]} is choosing cards…` : ''));

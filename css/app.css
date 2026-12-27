@@ -395,7 +395,18 @@ body {
 .card:not(.back), .swatch, .sp-color {
   text-shadow: -1px -1px 0 rgba(0,0,0,.35), 1px -1px 0 rgba(0,0,0,.35), -1px 1px 0 rgba(0,0,0,.35), 1px 1px 0 rgba(0,0,0,.35);
 }
-.trick .pc.won { outline-color: #ffd36b; }
+.trick .pc.won { outline-color: #ffd36b; animation: won-ring .2s .3s both; }
+@keyframes won-ring { from { outline-color: transparent; } }
+/* same proportions as the cards in the hand, so a played card doesn't change face as it lands */
+.trick .pc .pc-corner b { font-size: 17px; font-weight: 900; letter-spacing: -.8px; font-family: ui-rounded, "SF Pro Rounded", system-ui, sans-serif; }
+.trick .pc .pc-corner i { font-size: 18px; } .trick .pc .pc-mid { font-size: 27px; right: 3px; }
+.trick.ghosts { position: fixed; inset: 0; width: auto; height: auto; margin: 0; z-index: 25; pointer-events: none; }
+.trick.ghosts .pc { animation: none; }
+/* the last trick of a hand, with the result panel waiting on top */
+.spx-center.stacked > * { grid-area: 1 / 1; }
+.after-trick { animation: after-trick .3s ease-out both; }
+@keyframes after-trick { from { opacity: 0; visibility: hidden; transform: translateY(10px); } }
+@media (prefers-reduced-motion: reduce) { .stacked > .trick-wrap { display: none; } }
 
 /* tic-tac-toe strokes */
 .ttt { position: relative; }
@@ -516,9 +527,10 @@ body {
 .spx-hand .pc .pc-corner b { font-size: 26px; font-weight: 900; font-family: ui-rounded, "SF Pro Rounded", system-ui, sans-serif; }
 .spx-hand .pc .pc-corner i { font-size: 24px; }
 .spx-hand .pc .pc-corner { left: 5px; top: 4px; }
-.spx-hand .pc .pc-mid { font-size: 40px; right: -6px; bottom: 6px; opacity: .9; }
+.spx-hand .pc .pc-mid { font-size: 36px; right: 3px; bottom: 6px; opacity: .9; }
 .spx-hand .pc.ok { transform: translateY(-12px); border-color: #ffd36b; }
-.spx-hand .pc.dim { filter: brightness(.75); }
+.spx-hand .pc::after { content: ''; position: absolute; inset: -2px; border-radius: 9px; background: rgba(21,24,39,.3); opacity: 0; pointer-events: none; }
+.spx-hand .pc.dim::after { opacity: 1; }
 .spx-hand .pc:disabled { cursor: default; }
 
 /* Spades shows its own score header, so the shared one steps aside. */
@@ -565,6 +577,13 @@ body {
 .spx-hand .card.ok { transform: translateY(-12px); border-color: #ffd36b; }
 .spx-hand .card.dim, .spx-hand .card:disabled { filter: saturate(.7) brightness(.8); }
 .spx-hand .card.drawn { outline: 3px solid #ffd36b; outline-offset: 2px; }
+.spx-hand { position: relative; margin: 0 -8px; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: none; }
+.spx-hand.select { touch-action: pan-y; }
+.spx-hand > * { transition: transform .12s ease-out; touch-action: inherit; }
+.spx-hand > :disabled { pointer-events: none; }
+.spx-hand > .press, .spx-hand > .press.ok, .spx-hand > .press.sel { transform: translateY(-30px) scale(1.08); z-index: 5; }
+/* a steady ring: the pulsing one restarted at every card and kept the phone repainting */
+.spx-seat.active .spx-name, .spx-you.active .spx-name { animation: none; }
 /* lighter tints so the colour name reads on the navy table */
 .sp-goal-red b { color: #ff6b63; } .sp-goal-green b { color: #4cd46a; }
 .sp-goal-blue b { color: #6aa8ff; } .sp-goal-yellow b { color: var(--yellow); }

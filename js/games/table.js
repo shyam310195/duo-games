@@ -3,6 +3,7 @@
 // "you" tag, and a big overlapping hand across the bottom.
 // Styles are the .spx-* rules in css/app.css.
 import { el, cardEl, seatPositions, SUITS } from './cards.js';
+import { pressable } from '../press.js';
 
 // parts: { left: {value, label, cls}, center: {label, value}, right: {...} }
 export function headerEl({ left, center, right }) {
@@ -78,7 +79,8 @@ export function sortBy(hand, order, aceLow = false) {
 // cards: already sorted. opts: { playable: ids|null (null = all), selected: Set,
 //   onTap(card), make(card) -> element (defaults to a playing card) }
 export function bigHandEl(cards, { playable = [], selected = null, onTap, make = (c) => cardEl(c, 'button') } = {}) {
-  const hand = el('div', 'spx-hand');
+  const select = playable === null || selected !== null;
+  const hand = el('div', `spx-hand ${select ? 'select' : ''}`);
   hand.style.setProperty('--n', Math.max(cards.length, 1));
   for (const c of cards) {
     const b = make(c);
@@ -90,9 +92,14 @@ export function bigHandEl(cards, { playable = [], selected = null, onTap, make =
     if (ok && playable !== null) b.classList.add('ok');
     else if (!ok && playable && playable.length) b.classList.add('dim');
     if (selected && selected.has(c.id)) b.classList.add('sel');
-    b.addEventListener('click', () => onTap && onTap(c));
+    b.dataset.id = c.id;
     hand.append(b);
   }
+  if (onTap) pressable(hand, {
+    playable: playable && playable.map(String), // ids are read back from data-id, as text
+    select,
+    onTap: (id) => onTap(cards.find((c) => String(c.id) === id)),
+  });
   return hand;
 }
 

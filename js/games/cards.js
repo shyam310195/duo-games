@@ -1,6 +1,8 @@
 // Shared pieces for games played with a standard 52-card deck:
 // deck building, sorting, trick helpers and the drawing of cards and seats.
 
+import { trickAge, TRICK_MS } from '../anim.js';
+
 export const SUITS = ['S', 'H', 'C', 'D'];
 export const SUIT_SYM = { S: '♠', H: '♥', D: '♦', C: '♣' };
 export const SUIT_NAME = { S: 'spades', H: 'hearts', D: 'diamonds', C: 'clubs' };
@@ -119,6 +121,16 @@ export function trickEl(trick, v, ctx, caption, winner = null) {
     wrap.dataset.sig = trick.map((t) => t.card.id).join();
   }
   return wrap;
+}
+
+// The end of a hand: the last trick is shown like any other, and the result
+// panel fades in once it has been gathered.
+export function lastTrickThen(center, panel, trick, v, ctx, caption) {
+  const cards = trickEl(trick.cards, v, ctx, caption, trick.winner);
+  center.classList.add('stacked');
+  panel.classList.add('after-trick');
+  panel.style.animationDelay = `${TRICK_MS - trickAge(cards.dataset.sig)}ms`;
+  center.append(cards, panel);
 }
 
 // My hand as buttons. playable: ids that may be tapped. selected: Set of ids.
