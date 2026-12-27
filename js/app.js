@@ -1,6 +1,7 @@
 import { GAMES, getGame } from './games/index.js';
 import { LEVELS } from './games/cards.js';
-import { capture, play, sweep } from './anim.js';
+import { capture, play, sweep, leftovers, trickAge, TRICK_MS } from './anim.js';
+import { deferWhileHeld, dropHeld } from './press.js';
 import { sfx, soundOn, setSound } from './sound.js';
 import { Match } from './match.js';
 import { CATEGORIES, info, inCategory } from './catalog.js';
@@ -36,6 +37,7 @@ let cleanup = [];
 // Redraws of the same screen (every move in a game) don't move at all.
 const trail = [];
 function screen(...kids) {
+  dropHeld();
   cleanup.forEach((fn) => { try { fn(); } catch {} });
   cleanup = [];
   const key = kids.find(Boolean)?.querySelector?.('h1, h2')?.textContent || '';
@@ -792,6 +794,8 @@ function rematch() {
 const isWinner = (w, seat) => (Array.isArray(w) ? w.includes(seat) : w === seat);
 
 function GameScreen() {
+  // Don't pull a card out from under someone's finger.
+  if (deferWhileHeld(GameScreen)) return;
   const { snap, me } = current();
   if (!snap) return Lobby();
   const game = getGame(snap.gameId);
@@ -835,6 +839,12 @@ function GameScreen() {
   // Animate from the previous drawing of this same game, if that's what was on screen.
   const screenKey = `${snap.gameId}`;
   const before = S.screenKey === screenKey ? capture($app) : null;
+  // The trick that was just won, and whether it is still on its way to the winner.
+  const newTrick = board.querySelector('.trick-wrap[data-winner]');
+  const oldTrick = before && $app.querySelector('.trick-wrap[data-winner]');
+  const winnerSpot = (t) => { const w = Number(t.dataset.winner); return $app.querySelector(w === me ? '.spx-you, .pc-hand, .spx-hand' : `[data-o="seat-${w}"]`); };
+  const sendOff = oldTrick && oldTrick.dataset.sig !== newTrick?.dataset.sig && trickAge(oldTrick.dataset.sig) < TRICK_MS
+    ? leftovers([...oldTrick.querySelectorAll('.pc')]) : null;
   const prev = S.prevView;
   S.screenKey = screenKey;
   S.prevView = { v, me, round: snap.round, gameId: snap.gameId };
@@ -872,13 +882,14 @@ function GameScreen() {
       h('button', { class: 'btn primary big', onclick: rematch }, matchCard ? 'New match' : 'Play again'),
       h('button', { class: 'btn ghost small', onclick: toLobby }, 'Choose another game')) : null,
   );
-  play($app, before);
-  const swept = $app.querySelector('.trick-wrap[data-winner]');
-  if (swept && swept.dataset.sig !== S.sweptSig) {
-    S.sweptSig = swept.dataset.sig;
-    const w = Number(swept.dataset.winner);
-    sweep([...swept.querySelectorAll('.pc')], $app.querySelector(w === me ? '.pc-hand, .spx-hand' : `[data-o="seat-${w}"]`));
+  const settled = newTrick && newTrick.dataset.sig === S.sweptSig; // drawn before, already gathering
+  if (sendOff) sendOff(winnerSpot(oldTrick));
+  // Before play(), so the cards are measured at rest and not in mid-air.
+  if (newTrick) {
+    S.sweptSig = newTrick.dataset.sig;
+    sweep([...newTrick.querySelectorAll('.pc')], winnerSpot(newTrick), trickAge(S.sweptSig));
   }
+  play($app, before, (e) => settled && newTrick.contains(e));
 
   // Sounds and celebrations, once per change.
   const fresh = !prev || prev.gameId !== snap.gameId || prev.round !== snap.round;
@@ -886,7 +897,12 @@ function GameScreen() {
   if (over && S.endedKey !== roundKey) {
     S.endedKey = roundKey;
     const won = local ? (snap.humans || [0, 1]).some((x) => isWinner(v.winner, x)) : isWinner(v.winner, me);
-    if (won) { celebrate(); sfx('win'); } else if (v.winner !== 'draw') sfx('lose'); else sfx('tap');
+    const cheer = () => {
+      if (S.endedKey !== roundKey || S.screenKey !== screenKey) return;
+      if (won) { celebrate(); sfx('win'); } else if (v.winner !== 'draw') sfx('lose'); else sfx('tap');
+    };
+    // Let the last trick land before the party.
+    if (newTrick) setTimeout(cheer, TRICK_MS); else cheer();
   } else if (!over && !fresh && prev) {
     if (canAct && !(prev.v.turn === me && prev.me === me) && !local) sfx('turn');
     else sfx('card');
