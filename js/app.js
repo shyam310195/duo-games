@@ -537,8 +537,8 @@ function GameSetup(id) {
   const skillSlot = h('div');
   const drawSkill = () => {
     const x = setups.find((y) => y.id === o.setupId);
-    skillSlot.replaceChildren(x && botSeats(x) > 0 && game.fixedBot
-      ? optionRow('Computer player', game.fixedBot, '')
+    skillSlot.replaceChildren(x && botSeats(x) > 0 && (x.fixedBot || game.fixedBot)
+      ? optionRow('Computer player', x.fixedBot || game.fixedBot, '')
       : x && botSeats(x) > 0
       ? optionRow('Computer skill', LEVEL_HINT[o.level],
         segmented('Computer skill', LEVELS, o.level, (v) => { o.level = v; save(); drawSkill(); }))
@@ -849,7 +849,8 @@ function GameScreen() {
   S.screenKey = screenKey;
   S.prevView = { v, me, round: snap.round, gameId: snap.gameId };
 
-  const withBots = hasBots(game) && botSeats({ seats: snap.seats || 2, humans: snap.humans || [0, 1] }) > 0;
+  const fixedBot = game.fixedBot || (game.setups || []).find((x) => x.id === snap.setupId)?.fixedBot;
+  const withBots = !fixedBot && hasBots(game) && botSeats({ seats: snap.seats || 2, humans: snap.humans || [0, 1] }) > 0;
   const metaLine = h('p', { class: 'game-meta' },
     h('span', {}, `Round ${snap.round}`),
     snap.bestOf ? h('span', {}, `Best of ${snap.bestOf}`) : null,
@@ -901,8 +902,9 @@ function GameScreen() {
       if (S.endedKey !== roundKey || S.screenKey !== screenKey) return;
       if (won) { celebrate(); sfx('win'); } else if (v.winner !== 'draw') sfx('lose'); else sfx('tap');
     };
-    // Let the last trick land before the party.
-    if (newTrick) setTimeout(cheer, TRICK_MS); else cheer();
+    // Let the last trick or move land before the party.
+    const wait = newTrick ? TRICK_MS : game.settleMs ? game.settleMs(v) : 0;
+    if (wait) setTimeout(cheer, wait); else cheer();
   } else if (!over && !fresh && prev) {
     if (canAct && !(prev.v.turn === me && prev.me === me) && !local) sfx('turn');
     else sfx('card');

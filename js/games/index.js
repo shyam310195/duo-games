@@ -34,6 +34,10 @@
 //                                     // (store what's learned with js/ai/memory.js)
 //   humans: [0, 0] in a setup means both people share seat 0, as a team vs the computer.
 //   winner may also be an array of seats (a winning team).
+//   fixedBot: 'why' on the game or on one setup replaces the skill picker, for
+//                                     // computers that have no skill to set.
+//   settleMs(view) -> ms              // how long the last move takes to finish on screen,
+//                                     // so the celebration waits for it
 //   view.anyone = true lets either person act even when it isn't their turn
 //   (e.g. a "Next hand" button).
 // }
@@ -70,6 +74,7 @@ import wordduel from './wordduel.js';
 import hangman from './hangman.js';
 import gofish from './gofish.js';
 import cheat from './cheat.js';
+import sugartrail from './sugartrail.js';
 import { installSuperHard } from '../ai/cardsuper.js';
 import { installSpectraBots } from '../ai/spectrabot.js';
 
@@ -78,7 +83,7 @@ installSpectraBots(spectra);
 
 export const GAMES = [
   tictactoe, ultimate, gomoku, connect4, reversi, dots, mancala, battleship,
-  backgammon, go, morris, hex, yacht, dominoes,
+  backgammon, go, morris, hex, yacht, dominoes, sugartrail,
   spectra, spades, hearts, rummy, gin, crazy8, cribbage, war, speed,
   holdem, blackjack, gofish, cheat, wordduel, hangman,
 ];
