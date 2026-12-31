@@ -1,6 +1,6 @@
 // Offline support: every file the app needs is cached on first visit.
 // Bump VERSION whenever any file changes so phones pick up the update.
-const VERSION = 'duo-v12';
+const VERSION = 'duo-v13';
 const FILES = [
   './',
   './index.html',
@@ -74,8 +74,9 @@ const FILES = [
 const GAMES_BUILD = 'g1';
 const CACHE = VERSION + GAMES_BUILD;
 
+// 'reload' skips the browser's own cache, which could mix old files into a new version.
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => {

@@ -239,6 +239,8 @@ Camera access requires HTTPS (or localhost), which GitHub Pages provides.
 
 ### Updating the installed app
 
-After you push changes to `main`, bump `VERSION` in `sw.js`. Phones pick up
-the new version the next time the app is opened with internet, and use it from
-the launch after that.
+After you push changes to `main`, bump `VERSION` in `sw.js`. Phones look for a
+new version whenever the app is opened or returned to with internet. It
+downloads in the background, then the app restarts itself into it. If you're
+in a game or paired, that waits until you're back on the first screen.
+(`node tests/e2e-update.cjs` checks this.)

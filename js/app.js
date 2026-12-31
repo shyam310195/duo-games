@@ -141,8 +141,17 @@ function resetSession() {
 }
 
 // ---------- home ----------
+let updateReady = false;
+function restartIfUpdated() {
+  if (!updateReady || S.mode !== 'none') return false;
+  updateReady = false;
+  location.reload();
+  return true;
+}
+
 function Home() {
   resetSession();
+  if (restartIfUpdated()) return;
   const name = h('input', {
     class: 'input', id: 'name', placeholder: 'Your name', maxlength: 16, autocomplete: 'off',
     value: store.get('name', ''),
@@ -946,7 +955,21 @@ function celebrate() {
 
 // ---------- boot ----------
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
-  navigator.serviceWorker.register('./sw.js').catch((e) => console.warn('SW failed', e));
+  // A new version downloads in the background, then the page restarts into it.
+  // Never during a game or while paired: that waits until you're back at Home.
+  const sw = navigator.serviceWorker;
+  const hadVersion = Boolean(sw.controller); // false on the very first visit
+  sw.addEventListener('controllerchange', () => {
+    if (!hadVersion) return;
+    updateReady = true;
+    restartIfUpdated();
+  });
+  sw.register('./sw.js', { updateViaCache: 'none' }).then((reg) => {
+    // iPhones keep Home Screen apps open for days, so also look on every return.
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') reg.update().catch(() => {}); // offline is fine
+    });
+  }).catch((e) => console.warn('SW failed', e));
 }
 window.addEventListener('pagehide', () => S.peer?.close());
 
