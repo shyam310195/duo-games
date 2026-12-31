@@ -36,6 +36,9 @@ const spCard = (x, y, fill, label, tilt) => `<g transform="rotate(${tilt} ${x + 
   <text x="${x + 15}" y="${y + 27}" font-size="15" font-weight="900" text-anchor="middle" fill="#fff" stroke="rgba(0,0,0,.35)" stroke-width=".6" font-family="system-ui">${label}</text></g>`;
 
 const ART = {
+  sugartrail: svg(`${[['#e8443f', 14, 62], ['#f6c327', 30, 62], ['#2f80e8', 46, 62], ['#f58a2a', 62, 62], ['#35a853', 78, 60], ['#8d55d8', 88, 48], ['#e8443f', 78, 36], ['#f6c327', 62, 34], ['#2f80e8', 46, 34], ['#f58a2a', 32, 26], ['#35a853', 36, 13], ['#8d55d8', 52, 10]].map(([f, x, y]) => `<rect x="${x - 7.5}" y="${y - 7.5}" width="15" height="15" rx="4" fill="${f}" stroke="#fff" stroke-width="2"/>`).join('')}
+    <path d="M92 34V16" stroke="#fff" stroke-width="3.5" stroke-linecap="round"/>${disc(92, 14, 11, '#ff7fa8', 'stroke="#fff" stroke-width="2.5"')}<path d="M92 14m0-6a6 6 0 1 1-6 6a3.5 3.5 0 1 1 6 2" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/>
+    ${disc(46, 50, 4.5, P0, 'stroke="#fff" stroke-width="1.5"')}<path d="M40 63c0-6 3-8 6-8s6 2 6 8z" fill="${P0}" stroke="#fff" stroke-width="1.5"/>`),
   yacht: svg(`${[[22, 30, 5, -12], [46, 22, 5, 6], [70, 34, 5, -4], [92, 24, 2, 14]].map(([x, y, f, t]) => `<g transform="rotate(${t} ${x + 11} ${y + 11})"><rect x="${x}" y="${y}" width="22" height="22" rx="5" fill="#fff" stroke="rgba(0,0,0,.15)"/>${({ 5: [[5, 5], [17, 5], [11, 11], [5, 17], [17, 17]], 2: [[6, 6], [16, 16]] })[f].map(([a, b]) => `<circle cx="${x + a}" cy="${y + b}" r="2.4" fill="${INK}"/>`).join('')}</g>`).join('')}
     <rect x="30" y="58" width="60" height="14" rx="4" fill="${CREAM}" opacity=".9"/><text x="60" y="69" font-size="9" font-weight="800" text-anchor="middle" fill="${INK}" font-family="system-ui">YACHT · 50</text>`),
   backgammon: svg(`<rect x="12" y="8" width="96" height="64" rx="6" fill="#e9d4a8" stroke="#6b3f1f" stroke-width="4"/><rect x="57" y="8" width="6" height="64" fill="#6b3f1f"/>
@@ -132,6 +135,7 @@ const ART = {
 };
 
 const TINT = {
+  sugartrail: ['#ff8fb8', '#b8437f'],
   yacht: ['#e8564a', '#a82d26'], backgammon: ['#8c5a2e', '#53321a'], dominoes: ['#34495e', '#1b2836'],
   go: ['#b8894a', '#7a5524'], morris: ['#a0703e', '#64421f'], hex: ['#475fd1', '#26338a'],
   tictactoe: ['#7b5cff', '#4b33c7'], ultimate: ['#5f6bff', '#3440b8'], gomoku: ['#c98a3c', '#8d5a1e'],
@@ -145,6 +149,7 @@ const TINT = {
 };
 
 const CAT = {
+  sugartrail: 'board',
   yacht: 'board', backgammon: 'board', dominoes: 'board', go: 'board', morris: 'board', hex: 'board',
   tictactoe: 'board', ultimate: 'board', gomoku: 'board', connect4: 'board', reversi: 'board', dots: 'board',
   mancala: 'board', battleship: 'board',
@@ -153,10 +158,11 @@ const CAT = {
   holdem: 'cards', blackjack: 'cards', gofish: 'cards', cheat: 'cards',
   wordduel: 'words', hangman: 'words',
 };
-const QUICK = new Set(['hex', 'dominoes', 'tictactoe', 'connect4', 'dots', 'crazy8', 'war', 'speed', 'spectra', 'hangman', 'wordduel', 'gofish', 'blackjack']);
+const QUICK = new Set(['sugartrail', 'hex', 'dominoes', 'tictactoe', 'connect4', 'dots', 'crazy8', 'war', 'speed', 'spectra', 'hangman', 'wordduel', 'gofish', 'blackjack']);
 
 // Typical length of one game, shown on the setup page.
 const TIME = {
+  sugartrail: '5 min',
   yacht: '15 min', backgammon: '15 min', dominoes: '5 min', go: '15 min', morris: '10 min', hex: '5 min',
   tictactoe: '1 min', ultimate: '10 min', gomoku: '5 min', connect4: '3 min', reversi: '10 min', dots: '5 min',
   mancala: '8 min', battleship: '10 min', spectra: '5 min', spades: '25 min', hearts: '20 min', rummy: '10 min',
@@ -165,6 +171,14 @@ const TIME = {
 };
 
 const RULES = {
+  sugartrail: [
+    'Race along the candy path from the start mat to the sweet shop. First one there wins.',
+    'A colour card takes you to the next square of that colour. Two blocks take you to the second one.',
+    'A treat card takes you straight to that treat, even if it is behind you.',
+    'Land exactly on the start of the caramel slide or the wafer bridge and you ride it ahead.',
+    'Land on honey 🍯 and you miss your next turn.',
+    'Classic is pure luck: tap the deck and go. In Pick a card you hold three cards and choose which to play.',
+  ],
   holdem: [
     'Heads-up Texas Hold\'em with play chips. You each start with 200.',
     'Each hand you get 2 private cards. Five shared cards come out in stages: 3, then 1, then 1.',

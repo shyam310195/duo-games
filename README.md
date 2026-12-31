@@ -8,7 +8,8 @@ network, and you pair them by scanning QR codes.
 Games so far:
 
 - **Board games**: Tic-Tac-Toe, **Ultimate Tic-Tac-Toe**, **Five in a Row**,
-  **Connect Four**, **Reversi**, **Dots and Boxes**, **Mancala** and **Battleship**.
+  **Connect Four**, **Reversi**, **Dots and Boxes**, **Mancala**,
+  **Battleship** and **Sugar Trail** (an original candy-path race; rules below).
 - **Card games**: **Spectra** (an original colour-and-number game, rules
   below), **Spades**, **Hearts**, **Rummy**, **Gin Rummy**, **Crazy Eights**,
   **Cribbage**, **War** (classic, or Tactical where you pick your card) and
@@ -120,6 +121,18 @@ Personal Hotspot instead; and start again on both phones (each code works once).
 - First to play their last card wins the round. Starting player alternates
   each round, and the score is kept until you leave the game.
 
+## Sugar Trail rules
+
+- Race along 68 coloured squares from the start mat to the sweet shop.
+- 60 cards: each colour has 6 singles (go to the next square of that colour)
+  and 3 doubles (go to the second one), plus 6 treat cards that take you
+  straight to that treat's square, forwards or back.
+- Land exactly on the start of the caramel slide or the wafer bridge and it
+  carries you ahead. Land on honey and you miss your next turn.
+- If there's no matching square left ahead of you, you reach the shop and win.
+- **Classic**: turn over the top card and follow it. Pure luck.
+  **Pick a card**: hold three cards, face up, and choose which one to play.
+
 ## Card game rules (short version)
 
 **Spades.** Partners sit opposite each other. Each hand everyone is dealt 13
@@ -216,6 +229,7 @@ npm start                   # serves the app at http://localhost:8080
 npm test                    # game rule and computer-player tests (Node 18+)
 node tests/e2e.cjs          # two browsers pair and play Tic-Tac-Toe and Spectra
 node tests/e2e-cards.cjs    # two browsers play Spades, Hearts and Rummy with computers
+node tests/e2e-sugartrail.cjs # Sugar Trail on two phones, one phone and against the computer
 ```
 
 The e2e scripts need Playwright and `npm start` running. Adding `?fast` to the
